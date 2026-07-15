@@ -57,7 +57,7 @@ CSV_HEADERS = ["Hike Name", "Length (km)", "Strenuous Level", "Surrounding Type"
 def write_trails_csv() -> Path:
     path = DATA / "trails.csv"
     with path.open("w", newline="") as f:
-        writer = csv.writer(f)
+        writer = csv.writer(f, lineterminator="\n")
         writer.writerow(CSV_HEADERS)
         writer.writerows(TRAILS)
     return path
