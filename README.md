@@ -5,7 +5,7 @@ An agentic app that plans your morning trail run. Every time it fires, the agent
 1. **Checks your calendar** for the morning's schedule
 2. **Works out how much free time** you have before your first meeting (with a get-ready buffer)
 3. **Checks the weather** — `Sunny`, `Shaded`, or `Cloudy`
-4. **Reads the approved-trails Excel file** (hike name, length, strenuous level, surrounding type)
+4. **Reads the approved-trails CSV** (hike name, length, strenuous level, surrounding type)
 5. **Suggests one trail** that fits your time window and the weather, plus alternatives
 
 **The answer never appears alone** — Trail-Scout prints its full working first. In agent mode you see every tool call and result live; in rule-based mode you get a step-by-step trace (calendar read, window math, weather, and the score for every trail) before the final pick. Add `--quiet` to skip the trace.
@@ -42,7 +42,7 @@ Step 1/4  Read calendar for 2026-07-17: 3 morning event(s) before 12:00.
 Step 2/4  Compute free window: wake-up 06:30 -> 07:45 (first event '1:1 with
           manager' at 08:30; includes a 45-min get-ready buffer) = 75 min for a run.
 Step 3/4  Check weather: Sunny [mock (deterministic by date)].
-Step 4/4  Evaluate 12 approved trails from data/trails.xlsx (assumed pace, min/km: ...):
+Step 4/4  Evaluate 32 approved trails from data/trails.csv (assumed pace, min/km: ...):
           + Whispering Pines Loop: ~65 min fits; weather-fit 2/2 (shaded cover is
             ideal in direct sun); window-use 0.87 -> score 2.87.
           x Highland Traverse: 10.4 km Strenuous ~104 min — does NOT fit the 75-min window.
@@ -77,7 +77,7 @@ The agent defines four tools (`get_morning_schedule`, `get_available_time`, `get
 
 | File | Contents |
 |------|----------|
-| `data/trails.xlsx` | 12 approved trails: **Hike Name, Length (km), Strenuous Level, Surrounding Type** |
+| `data/trails.csv` | 32 approved trails: **Hike Name, Length (km), Strenuous Level, Surrounding Type** |
 | `data/calendar.json` | Two weeks of fake calendar events starting from generation day |
 
 Regenerate anytime:
@@ -95,18 +95,18 @@ python scripts/generate_data.py
 ```
 main.py                    CLI entry point
 trail_scout/
-  tools.py                 Data sources: calendar, time window, weather, Excel trails
+  tools.py                 Data sources: calendar, time window, weather, CSV trails
   agent.py                 Claude tool-use loop (Anthropic SDK tool runner)
   recommend.py             Rule-based fallback recommender
 scripts/generate_data.py   Dummy-data generator
-data/                      trails.xlsx + calendar.json (committed dummy data)
+data/                      trails.csv + calendar.json (committed dummy data)
 ```
 
 ## Extending
 
 - **Real calendar** — replace `get_morning_schedule()` in `trail_scout/tools.py` with a Google Calendar / CalDAV fetch; the agent and fallback both consume the same shape.
 - **Real weather** — swap `get_weather()` for a free API like [Open-Meteo](https://open-meteo.com/) and map conditions onto `Sunny/Shaded/Cloudy`.
-- **Your trails** — edit `data/trails.xlsx` directly; the columns are the only contract.
+- **Your trails** — edit `data/trails.csv` directly; the header row is the only contract.
 - **Pace tuning** — adjust `PACE_MIN_PER_KM` in `tools.py` to your own pace per difficulty level.
 
 ## License

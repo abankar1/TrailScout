@@ -1,4 +1,4 @@
-"""Generate dummy data for trail-scout: an approved-trails Excel file and a fake calendar.
+"""Generate dummy data for Trail-Scout: an approved-trails CSV and a fake calendar.
 
 Run from the repo root:
 
@@ -7,12 +7,10 @@ Run from the repo root:
 
 from __future__ import annotations
 
+import csv
 import json
 from datetime import date, timedelta
 from pathlib import Path
-
-from openpyxl import Workbook
-from openpyxl.styles import Font
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -31,28 +29,37 @@ TRAILS = [
     ("Quarry Rim Trail", 9.5, "Strenuous", "Exposed ridge"),
     ("Willow Creek Way", 3.0, "Easy", "Shaded creekside"),
     ("Highland Traverse", 10.4, "Strenuous", "Mixed open/shaded"),
+    ("Birchwood Bend", 4.5, "Easy", "Shaded forest"),
+    ("Salt Marsh Boardwalk", 3.8, "Easy", "Open wetland"),
+    ("Eagle Point Ascent", 8.9, "Strenuous", "Exposed ridge"),
+    ("Mossy Glen Loop", 5.2, "Moderate", "Shaded glen"),
+    ("Prairie Wind Path", 6.8, "Moderate", "Open grassland"),
+    ("Hidden Falls Trail", 7.1, "Moderate", "Shaded canyon"),
+    ("Copper Mine Climb", 9.0, "Strenuous", "Exposed rock"),
+    ("Aspen Grove Amble", 3.2, "Easy", "Shaded forest"),
+    ("Harbor Bluff Walk", 5.4, "Easy", "Open coastal"),
+    ("Thornbury Commons", 4.0, "Easy", "Open parkland"),
+    ("Redwood Cathedral", 6.2, "Moderate", "Shaded forest"),
+    ("Summit Scramble", 11.3, "Strenuous", "Exposed ridge"),
+    ("Otter Creek Crossing", 5.8, "Moderate", "Shaded creekside"),
+    ("Wildflower Way", 4.6, "Easy", "Open meadow"),
+    ("Basalt Column Trail", 7.4, "Strenuous", "Exposed rock"),
+    ("Twin Bridges Loop", 6.4, "Moderate", "Mixed open/shaded"),
+    ("Foggy Hollow Run", 5.5, "Moderate", "Shaded hollow"),
+    ("Kestrel Heights", 8.6, "Strenuous", "Exposed ridge"),
+    ("Sycamore Slough", 3.6, "Easy", "Shaded riverside"),
+    ("Windmill Plains", 7.0, "Moderate", "Open farmland"),
 ]
 
+CSV_HEADERS = ["Hike Name", "Length (km)", "Strenuous Level", "Surrounding Type"]
 
-def write_trails_xlsx() -> Path:
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Approved Trails"
 
-    headers = ["Hike Name", "Length (km)", "Strenuous Level", "Surrounding Type"]
-    ws.append(headers)
-    for cell in ws[1]:
-        cell.font = Font(bold=True)
-
-    for row in TRAILS:
-        ws.append(row)
-
-    widths = [24, 12, 16, 20]
-    for col, width in zip("ABCD", widths):
-        ws.column_dimensions[col].width = width
-
-    path = DATA / "trails.xlsx"
-    wb.save(path)
+def write_trails_csv() -> Path:
+    path = DATA / "trails.csv"
+    with path.open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(CSV_HEADERS)
+        writer.writerows(TRAILS)
     return path
 
 
@@ -86,5 +93,5 @@ def write_calendar_json() -> Path:
 
 if __name__ == "__main__":
     DATA.mkdir(exist_ok=True)
-    print(f"Wrote {write_trails_xlsx().relative_to(ROOT)}")
+    print(f"Wrote {write_trails_csv().relative_to(ROOT)} ({len(TRAILS)} trails)")
     print(f"Wrote {write_calendar_json().relative_to(ROOT)}")

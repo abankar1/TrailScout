@@ -55,7 +55,7 @@ def recommend(day: date) -> dict:
 
     # Step 4 — evaluate every approved trail
     trails = tools.get_approved_trails()
-    trace.append(f"Step 4/4  Evaluate {len(trails)} approved trails from data/trails.xlsx "
+    trace.append(f"Step 4/4  Evaluate {len(trails)} approved trails from data/trails.csv "
                  f"(assumed pace, min/km: {tools.PACE_MIN_PER_KM}):")
 
     scored = []
