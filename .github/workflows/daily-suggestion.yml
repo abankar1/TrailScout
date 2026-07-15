@@ -1,0 +1,34 @@
+name: Daily trail suggestion
+
+on:
+  schedule:
+    # 05:30 UTC every day — adjust to your timezone
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+
+jobs:
+  suggest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Suggest a trail
+        env:
+          # Add ANTHROPIC_API_KEY as a repo secret to enable the Claude agent;
+          # without it the rule-based recommender runs (zero cost).
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          python main.py | tee suggestion.txt
+          {
+            echo '## 🏃 Morning trail suggestion'
+            echo '```'
+            cat suggestion.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
