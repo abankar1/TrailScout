@@ -1,4 +1,4 @@
-# trail-scout 🏃🌲
+# Trail-Scout 🏃🌲
 
 An agentic app that plans your morning trail run. Every time it fires, the agent:
 
@@ -7,6 +7,8 @@ An agentic app that plans your morning trail run. Every time it fires, the agent
 3. **Checks the weather** — `Sunny`, `Shaded`, or `Cloudy`
 4. **Reads the approved-trails Excel file** (hike name, length, strenuous level, surrounding type)
 5. **Suggests one trail** that fits your time window and the weather, plus alternatives
+
+**The answer never appears alone** — Trail-Scout prints its full working first. In agent mode you see every tool call and result live; in rule-based mode you get a step-by-step trace (calendar read, window math, weather, and the score for every trail) before the final pick. Add `--quiet` to skip the trace.
 
 It runs in two modes:
 
@@ -20,27 +22,37 @@ All data sources are dummy/mock by design — swap them for real ones later (see
 ## Quickstart
 
 ```bash
-git clone https://github.com/abankar1/trail-scout.git
-cd trail-scout
+git clone https://github.com/abankar1/Trail-Scout.git
+cd Trail-Scout
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 python main.py
 ```
 
-Sample output (rule-based mode):
+Sample output (rule-based mode — the decision trace always comes before the answer):
 
 ```
-Morning run suggestion for 2026-07-14
-============================================
+Trail-Scout — morning run plan for 2026-07-17
+====================================================
+How this suggestion was made:
+Step 1/4  Read calendar for 2026-07-17: 3 morning event(s) before 12:00.
+          - 08:30-09:00  1:1 with manager
+          ...
+Step 2/4  Compute free window: wake-up 06:30 -> 07:45 (first event '1:1 with
+          manager' at 08:30; includes a 45-min get-ready buffer) = 75 min for a run.
+Step 3/4  Check weather: Sunny [mock (deterministic by date)].
+Step 4/4  Evaluate 12 approved trails from data/trails.xlsx (assumed pace, min/km: ...):
+          + Whispering Pines Loop: ~65 min fits; weather-fit 2/2 (shaded cover is
+            ideal in direct sun); window-use 0.87 -> score 2.87.
+          x Highland Traverse: 10.4 km Strenuous ~104 min — does NOT fit the 75-min window.
+          ...
+Decision  Rank by score (weather fit + share of window used): ...
+----------------------------------------------------
 Weather:   Sunny (mock (deterministic by date))
-Free time: 105 min (06:30-08:15; first event 'Team stand-up' at 09:00)
-Morning schedule:
-  09:00-09:30  Team stand-up
-  11:00-12:00  Project sync
+Free time: 75 min (06:30-07:45)
 
 >> Whispering Pines Loop — 8.2 km, Moderate, Shaded forest (~65 min)
-...
 ```
 
 ### Options
@@ -48,6 +60,7 @@ Morning schedule:
 ```bash
 python main.py --date 2026-07-19      # plan another day
 python main.py --no-llm               # force the rule-based recommender
+python main.py --quiet                # suggestion only, skip the decision trace
 WEATHER=Cloudy python main.py         # override the mock weather
 ```
 
@@ -58,7 +71,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 python main.py
 ```
 
-The agent defines four tools (`get_morning_schedule`, `get_available_time`, `get_weather`, `get_approved_trails`) and lets Claude drive the loop until it lands on a suggestion. If the API call fails for any reason, the CLI falls back to the rule-based recommender automatically.
+The agent defines four tools (`get_morning_schedule`, `get_available_time`, `get_weather`, `get_approved_trails`) and lets Claude drive the loop until it lands on a suggestion. Every tool call and its result is printed live (`[call]` / `[tool]` lines) so you watch the agent gather its evidence before it answers, and the model is instructed to show its working — window, weather, ruled-in/ruled-out trails — ahead of the final pick. If the API call fails for any reason, the CLI falls back to the rule-based recommender automatically.
 
 ## Data (all dummy, regenerable)
 
