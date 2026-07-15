@@ -1,4 +1,4 @@
-"""Data-access tools for trail-scout.
+"""Data-access tools for Trail-Scout.
 
 Each function here is a plain, deterministic data source. The agent layer
 (`agent.py`) wraps them as Claude tools; the fallback recommender
@@ -7,14 +7,13 @@ Each function here is a plain, deterministic data source. The agent layer
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import os
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
-
-from openpyxl import load_workbook
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -92,15 +91,18 @@ def get_weather(day: date) -> dict:
 
 
 def get_approved_trails() -> list[Trail]:
-    """Read the approved-trails list from data/trails.xlsx."""
-    wb = load_workbook(DATA / "trails.xlsx", read_only=True)
-    ws = wb["Approved Trails"]
+    """Read the approved-trails list from data/trails.csv."""
     trails = []
-    for name, length_km, level, surrounding in ws.iter_rows(min_row=2, values_only=True):
-        if name is None:
-            continue
-        trails.append(Trail(str(name), float(length_km), str(level), str(surrounding)))
-    wb.close()
+    with (DATA / "trails.csv").open(newline="") as f:
+        for row in csv.DictReader(f):
+            if not row.get("Hike Name"):
+                continue
+            trails.append(Trail(
+                row["Hike Name"].strip(),
+                float(row["Length (km)"]),
+                row["Strenuous Level"].strip(),
+                row["Surrounding Type"].strip(),
+            ))
     return trails
 
 
