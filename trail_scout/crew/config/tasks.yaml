@@ -1,0 +1,63 @@
+coach_task:
+  description: >
+    Plan today's run for {day} ({weekday}).
+
+    Free window: {window}
+
+    Training load (computed from the run log, source: {load_source}): {load}
+
+    Choose the effort (rest, easy, moderate or long) and a target running
+    time in minutes. The target must not exceed the window's minutes. Use
+    "rest" with target 0 only if the load clearly calls for a day off.
+  expected_output: >
+    A SessionTarget: effort, target_minutes, and a one or two sentence
+    rationale that cites the load figures you relied on.
+  agent: coach
+
+conditions_task:
+  description: >
+    Assess running conditions near {location} on {day} for the window
+    {window_start}-{window_end}.
+
+    Weather summary for the window (source: {weather_source}): {weather}
+
+    Decide which surroundings suit today (shaded, exposed or any), whether to
+    avoid unpaved trails because of recent rain, the earliest sensible start
+    (for example sunrise, if the window opens in the dark), hazards, and gear.
+    If a figure is missing, say so rather than guessing it.
+  expected_output: >
+    A ConditionsReport: preference, avoid_unpaved, start_after (HH:MM or
+    null), hazards, gear, and a short rationale.
+  agent: conditions_analyst
+
+selection_task:
+  description: >
+    Choose today's trail near {location}. There are {candidate_count}
+    candidates from {trails_source} that fit the {window_minutes}-minute
+    window.
+
+    Call the Score trails tool with the coach's target_minutes and effort and
+    the analyst's preference. If the analyst said to avoid unpaved trails,
+    exclude candidates whose surface is dirt, ground or similar. You may call
+    the tool again with different inputs. Then pick one trail_id from the
+    tool's results and up to two alternative trail_ids. Prefer variety over
+    repeating a recently run trail.
+  expected_output: >
+    A TrailPick: trail_id and trail_name exactly as returned by the tool,
+    est_minutes from the tool, alternatives (trail_ids), and two or three
+    short reasons.
+  agent: trail_selector
+
+brief_task:
+  description: >
+    Write the morning brief for {day} near {location}. Use the coach's plan,
+    the conditions report and the trail pick from the earlier tasks. The free
+    window is {window_start}-{window_end}.
+
+    Include: the trail and its estimated time, when to start (respect the
+    analyst's start_after) and be back, what to wear or carry, the
+    alternatives, and one line on why this trail today.
+  expected_output: >
+    Markdown, at most 10 lines, no code fences. Keep every number exactly as
+    given by the earlier tasks.
+  agent: brief_writer

@@ -1,143 +1,120 @@
-"""Rule-based trail recommender — the no-API-key fallback path.
+"""The rules path and the report.
 
-Mirrors the reasoning the Claude agent does: fit the run into the free
-morning window, then prefer trails whose surroundings suit the weather.
-The full decision trace (every step, every trail evaluated) is part of the
-result so the report shows *how* the answer was reached before the answer.
+apply_rules() is the no-key, no-cost decision: the fixed default target, the
+default weather preference, and the same scoring the crew's tool uses.
+format_report() prints the trace first and the answer last, for either path.
+
+Usage:
+    from trail_scout.flow import run_plan
+    from trail_scout.recommend import format_report
+    print(format_report(run_plan(day=date.today(), offline=True)))
 """
 
 from __future__ import annotations
 
 from datetime import date
 
-from . import tools
+from . import scoring
+from .models import ScoutState, TrailPick
+
+RULE = "=" * 60
+THIN = "-" * 60
 
 
-def _weather_fit(surrounding: str, condition: str) -> tuple[int, str]:
-    """Score how well a surrounding type suits the weather (0-2, higher better)."""
-    s = surrounding.lower()
-    shaded = any(k in s for k in ("shaded", "canyon", "forest", "creek"))
-    exposed = any(k in s for k in ("exposed", "open", "ridge"))
-    if condition == "Sunny":
-        if shaded:
-            return 2, "shaded cover is ideal in direct sun"
-        return 0, "exposed under direct sun"
-    if condition == "Cloudy":
-        if exposed:
-            return 2, "open views shine on a cool cloudy morning"
-        return 1, "fine, though shade matters less today"
-    # "Shaded" conditions — everything works
-    return 1, "any surroundings work in shaded conditions"
+def apply_rules(s: ScoutState) -> None:
+    day = date.fromisoformat(s.day)
+    target = scoring.default_target(s.load, s.window.minutes, day)
+    preference = scoring.preference_for(s.weather)
+    rows = scoring.score_trails(s.trails, target_minutes=target.target_minutes,
+                                max_minutes=s.window.minutes, preference=preference,
+                                effort=target.effort, load=s.load, top=3)
+    s.target = target
+    s.path = "rules"
+    s.trace.append(f"Rules     effort {target.effort}, target {target.target_minutes} min "
+                   f"({target.rationale}); surroundings preference '{preference}'.")
+    if not rows:
+        s.path = "no_fit"
+        return
+    best = rows[0]
+    s.pick = TrailPick(trail_id=best["trail_id"], trail_name=best["name"], est_minutes=best["est_minutes"],
+                       alternatives=[r["trail_id"] for r in rows[1:3]],
+                       reasons=[f"score {best['score']:.2f}: " + ", ".join(f"{k} {v:.2f}" for k, v in best["parts"].items())])
 
 
-def recommend(day: date) -> dict:
-    trace: list[str] = []
-
-    # Step 1 — calendar
-    schedule = tools.get_morning_schedule(day)
-    trace.append(f"Step 1/4  Read calendar for {day.isoformat()}: "
-                 f"{len(schedule)} morning event(s) before 12:00.")
-    for e in schedule:
-        trace.append(f"          - {e['start']}-{e['end']}  {e['title']}")
-
-    # Step 2 — available time
-    window = tools.get_available_time(day)
-    trace.append(
-        f"Step 2/4  Compute free window: wake-up {window['window_start']} -> "
-        f"{window['window_end']} ({window['constraint']}; includes a "
-        f"{tools.PRE_MEETING_BUFFER_MIN}-min get-ready buffer) = "
-        f"{window['available_minutes']} min for a run."
-    )
-
-    # Step 3 — weather
-    weather = tools.get_weather(day)
-    trace.append(f"Step 3/4  Check weather: {weather['condition']} [{weather['source']}].")
-
-    # Step 4 — evaluate every approved trail
-    trails = tools.get_approved_trails()
-    trace.append(f"Step 4/4  Evaluate {len(trails)} approved trails from data/trails.csv "
-                 f"(assumed pace, min/km: {tools.PACE_MIN_PER_KM}):")
-
-    scored = []
-    for trail in trails:
-        duration = tools.estimated_duration_min(trail)
-        if duration > window["available_minutes"]:
-            trace.append(
-                f"          x {trail.name}: {trail.length_km} km {trail.strenuous_level} "
-                f"~{duration} min — does NOT fit the {window['available_minutes']}-min window."
-            )
-            continue
-        fit, why = _weather_fit(trail.surrounding_type, weather["condition"])
-        time_use = duration / max(window["available_minutes"], 1)
-        score = fit + time_use
-        scored.append((score, trail, duration))
-        trace.append(
-            f"          + {trail.name}: ~{duration} min fits; weather-fit {fit}/2 "
-            f"({why}); window-use {time_use:.2f} -> score {score:.2f}."
-        )
-
-    scored.sort(key=lambda t: t[0], reverse=True)
-    if scored:
-        ranking = ", ".join(f"{t.name} ({s:.2f})" for s, t, _ in scored[:3])
-        trace.append(f"Decision  Rank by score (weather fit + share of window used): {ranking}.")
-
-    result = {
-        "date": day.isoformat(),
-        "weather": weather,
-        "window": window,
-        "morning_events": schedule,
-        "trace": trace,
-    }
-    if not scored:
-        result["suggestion"] = None
-        result["reason"] = (
-            f"No approved trail fits the {window['available_minutes']} free minutes "
-            f"this morning. Consider a short street run instead."
-        )
-        return result
-
-    _, best, duration = scored[0]
-    result["suggestion"] = best.as_dict()
-    result["estimated_duration_min"] = duration
-    result["reason"] = (
-        f"{best.name} ({best.length_km} km, {best.strenuous_level.lower()}, "
-        f"{best.surrounding_type.lower()}) takes about {duration} min, which fits your "
-        f"{window['available_minutes']}-minute window ({window['window_start']}-"
-        f"{window['window_end']}) and suits {weather['condition'].lower()} conditions."
-    )
-    result["alternatives"] = [t.as_dict() | {"estimated_duration_min": d} for _, t, d in scored[1:3]]
-    return result
+def _fmt_weather(s: ScoutState) -> str:
+    w = s.weather
+    bits = [w.condition]
+    if w.temp_c_min is not None:
+        bits.append(f"{w.temp_c_min:.0f} to {w.temp_c_max:.0f} °C (feels {w.feels_like_c_min:.0f} to {w.feels_like_c_max:.0f})")
+    if w.precip_prob_max is not None:
+        bits.append(f"rain chance {w.precip_prob_max}%")
+    if w.rain_last_48h_mm is not None:
+        bits.append(f"{w.rain_last_48h_mm} mm rain in last 48 h")
+    if w.wind_kmh_max is not None:
+        bits.append(f"wind up to {w.wind_kmh_max:.0f} km/h")
+    if w.us_aqi_max is not None:
+        bits.append(f"AQI {w.us_aqi_max}")
+    if w.sunrise:
+        bits.append(f"sunrise {w.sunrise}")
+    return ", ".join(bits) + f" [{w.source}]"
 
 
-def format_report(result: dict, verbose: bool = True) -> str:
-    lines = [
-        f"Trail-Scout — morning run plan for {result['date']}",
-        "=" * 52,
-    ]
+def _trail_line(s: ScoutState, trail_id: str) -> str:
+    t = next((t for t in s.trails if t.trail_id == trail_id), None)
+    if t is None:
+        return trail_id
+    extra = f", {t.distance_km} km away" if t.distance_km is not None else ""
+    shape = f" {t.shape}" if t.shape else ""
+    return (f"{t.name}: {t.length_km} km{shape}, {t.difficulty}, {t.surroundings}"
+            f"{', ' + t.surface if t.surface and t.source == 'osm' else ''}{extra} (~{scoring.estimate_minutes(t)} min)")
+
+
+def format_report(s: ScoutState, verbose: bool = True) -> str:
+    lines = [f"Trail-Scout: morning run plan for {s.day} ({s.location_label})", RULE]
     if verbose:
+        w, load = s.window, s.load
         lines.append("How this suggestion was made:")
-        lines.extend(result["trace"])
-        lines.append("-" * 52)
-    lines += [
-        f"Weather:   {result['weather']['condition']} ({result['weather']['source']})",
-        f"Free time: {result['window']['available_minutes']} min "
-        f"({result['window']['window_start']}-{result['window']['window_end']})",
-        "",
-    ]
-    if result["suggestion"]:
-        s = result["suggestion"]
-        lines.append(
-            f">> {s['name']} — {s['length_km']} km, {s['strenuous_level']}, "
-            f"{s['surrounding_type']} (~{result['estimated_duration_min']} min)"
-        )
-        lines.append(result["reason"])
-        if result.get("alternatives"):
-            lines.append("")
-            lines.append("Alternatives:")
-            for a in result["alternatives"]:
-                lines.append(
-                    f"  - {a['name']} ({a['length_km']} km, ~{a['estimated_duration_min']} min)"
-                )
+        lines.append(f"Step 1/5  Calendar: {len(w.events)} morning event(s) before 12:00.")
+        lines += [f"          - {e['start']}-{e['end']}  {e['title']}" for e in w.events]
+        lines.append(f"Step 2/5  Free window {w.start}-{w.end} = {w.minutes} min ({w.constraint}).")
+        lines.append(f"Step 3/5  Weather: {_fmt_weather(s)}.")
+        lines.append(f"Step 4/5  Training load [{load.source}]: {load.runs_7d} runs, {load.km_7d} km in 7 days; "
+                     f"last run {load.days_since_last_run} day(s) ago, last long {load.days_since_long}, "
+                     f"last hard {load.days_since_hard}.")
+        lines.append(f"Step 5/5  Trails: {len(s.trails)} fit the window, from {s.trails_source}. "
+                     f"Starting shortlist (default target):")
+        for r in s.shortlist[:6]:
+            parts = ", ".join(f"{k} {v:.2f}" for k, v in r["parts"].items())
+            lines.append(f"          {r['score']:.2f}  {r['name']} (~{r['est_minutes']} min; {parts})")
+        if s.path == "crew":
+            lines.append(f"Coach     {s.target.effort}, {s.target.target_minutes} min: {s.target.rationale}")
+            c = s.conditions
+            lines.append(f"Analyst   prefer {c.preference}; avoid unpaved: {c.avoid_unpaved}; "
+                         f"start after: {c.start_after or 'any time'}; hazards: {', '.join(c.hazards) or 'none'}.")
+            lines.append(f"          {c.rationale}")
+            lines.append(f"Selector  {s.pick.trail_name}: " + "; ".join(s.pick.reasons))
+        else:
+            lines += s.trace
+        for n in s.notes:
+            lines.append(f"Note      {n}")
+        lines.append(THIN)
+
+    if s.path == "no_fit" or s.pick is None:
+        lines.append(f"No trail fits the {s.window.minutes} free minutes this morning. "
+                     "Consider a short run from home instead.")
+        return "\n".join(lines)
+
+    lines.append(f">> {_trail_line(s, s.pick.trail_id)}")
+    if s.path == "crew" and s.brief:
+        lines += ["", s.brief]
     else:
-        lines.append(result["reason"])
+        lines.append(f"Fits your {s.window.minutes}-minute window ({s.window.start}-{s.window.end}). "
+                     f"Effort: {s.target.effort}, aiming for about {s.target.target_minutes} min.")
+    if s.pick.alternatives:
+        lines += ["", "Alternatives:"] + [f"  - {_trail_line(s, a)}" for a in s.pick.alternatives]
+    if s.token_usage:
+        u = s.token_usage
+        lines += ["", f"Tokens: {u.get('total_tokens', '?')} total "
+                      f"({u.get('prompt_tokens', '?')} in, {u.get('completion_tokens', '?')} out) "
+                      f"over {u.get('successful_requests', '?')} requests."]
     return "\n".join(lines)

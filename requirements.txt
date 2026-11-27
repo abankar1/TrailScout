@@ -1,1 +1,2 @@
-anthropic>=0.116.0
+crewai[anthropic]==1.15.44
+httpx>=0.27

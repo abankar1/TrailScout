@@ -1,113 +1,114 @@
 # Trail-Scout 🏃🌲
 
-An agentic app that plans your morning trail run. Every time it fires, the agent:
+A multi-agent app that plans your morning trail run. Before every answer it prints its working: your calendar, the free window, the weather, your training load, and the trails it considered.
 
-1. **Checks your calendar** for the morning's schedule
-2. **Works out how much free time** you have before your first meeting (with a get-ready buffer)
-3. **Checks the weather** — `Sunny`, `Shaded`, or `Cloudy`
-4. **Reads the approved-trails CSV** (hike name, length, strenuous level, surrounding type)
-5. **Suggests one trail** that fits your time window and the weather, plus alternatives
+## How it works
 
-**The answer never appears alone** — Trail-Scout prints its full working first. In agent mode you see every tool call and result live; in rule-based mode you get a step-by-step trace (calendar read, window math, weather, and the score for every trail) before the final pick. Add `--quiet` to skip the trace.
+**Models choose, code computes.** Windows, distances, run times, scores and weather figures all come from plain Python. Agents make the judgment calls on top of them.
 
-It runs in two modes:
-
-| Mode | When | How it decides |
-|------|------|----------------|
-| **Claude agent** | `ANTHROPIC_API_KEY` is set | A Claude tool-use loop (`claude-opus-4-8` via the Anthropic SDK tool runner) calls the four tools and reasons about the best pick |
-| **Rule-based fallback** | No API key, or `--no-llm` | Deterministic scoring: filter trails by estimated duration vs. free minutes, then rank by weather↔surroundings fit |
-
-All data sources are dummy/mock by design — swap them for real ones later (see [Extending](#extending)).
+| Data | Live source | Offline / demo |
+|---|---|---|
+| Weather, sunrise, air quality, recent rain | [Open-Meteo](https://open-meteo.com/) (free, no key) | hash-of-date mock (`WEATHER=` overrides) |
+| Trails near you | OpenStreetMap via the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) (free, no key), elevation from Open-Meteo, cached 7 days | `data/trails.csv` (32 fictional trails) |
+| Calendar | `data/schedule.json`, a weekday template with optional dated overrides | same |
+| Training load | `data/run_log.csv` from `python main.py log ...` | synthetic two-week history |
 
 ## Quickstart
+
+CrewAI needs Python 3.10 to 3.13.
 
 ```bash
 git clone https://github.com/abankar1/Trail-Scout.git
 cd Trail-Scout
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
 
+python main.py --offline                 # demo data, no network, no key
+python main.py --near "Boulder, CO"      # live weather and real trails near a place
+```
+
+Put your location in `.env` (copy `.env.example`) so you can drop `--near`:
+
+```bash
+TRAIL_SCOUT_LOCATION="Boulder, CO"   # or "lat,lon"
+```
+
+### Turn on the crew
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+python scripts/smoke_test_models.py      # one-time check, costs a few cents
 python main.py
 ```
 
-Sample output (rule-based mode — the decision trace always comes before the answer):
+The coach, conditions analyst and selector use `claude-opus-5-5`; the brief writer uses `claude-haiku-5-5`. The smoke test passed with both models on CrewAI 1.15.44 (2026-11-27). Override them with `TRAIL_SCOUT_MODEL` and `TRAIL_SCOUT_WRITER_MODEL`. If the smoke test fails on the judgment model's tool loop, set `TRAIL_SCOUT_MODEL=claude-opus-4-8`. Add `--show-agents` to watch CrewAI's live agent log. CrewAI telemetry and tracing are off by default.
 
-```
-Trail-Scout — morning run plan for 2026-07-17
-====================================================
-How this suggestion was made:
-Step 1/4  Read calendar for 2026-07-17: 3 morning event(s) before 12:00.
-          - 08:30-09:00  1:1 with manager
-          ...
-Step 2/4  Compute free window: wake-up 06:30 -> 07:45 (first event '1:1 with
-          manager' at 08:30; includes a 45-min get-ready buffer) = 75 min for a run.
-Step 3/4  Check weather: Sunny [mock (deterministic by date)].
-Step 4/4  Evaluate 32 approved trails from data/trails.csv (assumed pace, min/km: ...):
-          + Whispering Pines Loop: ~65 min fits; weather-fit 2/2 (shaded cover is
-            ideal in direct sun); window-use 0.87 -> score 2.87.
-          x Highland Traverse: 10.4 km Strenuous ~104 min — does NOT fit the 75-min window.
-          ...
-Decision  Rank by score (weather fit + share of window used): ...
-----------------------------------------------------
-Weather:   Sunny (mock (deterministic by date))
-Free time: 75 min (06:30-07:45)
+### Log your runs
 
->> Whispering Pines Loop — 8.2 km, Moderate, Shaded forest (~65 min)
+```bash
+python main.py log --trail "Mesa Trail" --minutes 52 --effort easy
+python main.py log --trail demo:old-mill-path --minutes 35 --effort hard --date 2026-12-03
 ```
+
+The coach reads the log: after a hard or long day it eases off, and the selector avoids trails you ran in the last few days.
 
 ### Options
 
 ```bash
-python main.py --date 2026-07-19      # plan another day
-python main.py --no-llm               # force the rule-based recommender
-python main.py --quiet                # suggestion only, skip the decision trace
-WEATHER=Cloudy python main.py         # override the mock weather
+python main.py --date 2026-12-05     # plan another day
+python main.py --radius-km 10        # wider trail search (default 6 km)
+python main.py --no-llm              # force the free rules path
+python main.py --quiet               # answer only, no trace
 ```
 
-### Enabling the Claude agent
+`data/trail_prefs.csv` (optional, gitignored) blocks trails or marks favorites:
+
+```
+trail,status,note
+Mesa Trail,favorite,
+osm:way:12345,block,runs along a busy road
+```
+
+## Privacy
+
+- Your location lives only in `.env` or a repo secret. Coordinates are rounded to about 1 km before reaching Open-Meteo or Overpass, and reports never print them.
+- `data/run_log.csv`, `data/trail_prefs.csv` and `data/cache/` are gitignored.
+- This repo is public, so its Actions logs and job summaries are public. The daily workflow runs with `--offline` (demo data) on purpose: a live plan lists trails near your home. Only change that for a private repo or private delivery.
+
+## Daily run (GitHub Actions)
+
+`.github/workflows/daily-suggestion.yml` runs the tests and a demo plan every day at 05:30 UTC and on manual dispatch. Add an `ANTHROPIC_API_KEY` secret to run the crew. GitHub turns scheduled workflows off after 60 days without a push; re-enable it from the Actions tab.
+
+## Tests
 
 ```bash
-export ANTHROPIC_API_KEY=sk-ant-...
-python main.py
+python -m pytest -q
 ```
 
-The agent defines four tools (`get_morning_schedule`, `get_available_time`, `get_weather`, `get_approved_trails`) and lets Claude drive the loop until it lands on a suggestion. Every tool call and its result is printed live (`[call]` / `[tool]` lines) so you watch the agent gather its evidence before it answers, and the model is instructed to show its working — window, weather, ruled-in/ruled-out trails — ahead of the final pick. If the API call fails for any reason, the CLI falls back to the rule-based recommender automatically.
-
-## Data (all dummy, regenerable)
-
-| File | Contents |
-|------|----------|
-| `data/trails.csv` | 32 approved trails: **Hike Name, Length (km), Strenuous Level, Surrounding Type** |
-| `data/calendar.json` | Two weeks of fake calendar events starting from generation day |
-
-Regenerate anytime:
-
-```bash
-python scripts/generate_data.py
-```
-
-## Run it daily (GitHub Actions)
-
-`.github/workflows/daily-suggestion.yml` runs the agent every morning (05:30 UTC) and on manual dispatch, writing the suggestion to the workflow run summary. It works with zero secrets in rule-based mode; add an `ANTHROPIC_API_KEY` repo secret to run the Claude agent instead.
+No network: API responses recorded at a public demo location (`scripts/capture_fixtures.py`) are replayed.
 
 ## Project layout
 
 ```
-main.py                    CLI entry point
+main.py                        CLI: plan (default) and `log`
 trail_scout/
-  tools.py                 Data sources: calendar, time window, weather, CSV trails
-  agent.py                 Claude tool-use loop (Anthropic SDK tool runner)
-  recommend.py             Rule-based fallback recommender
-scripts/generate_data.py   Dummy-data generator
-data/                      trails.csv + calendar.json (committed dummy data)
+  flow.py                      TrailScoutFlow: gather, route, crew or rules
+  crew/crew.py                 @CrewBase crew; config/agents.yaml, config/tasks.yaml
+  crew/tools.py                "Score trails" tool
+  crew/guardrails.py           closed-vocabulary check on the pick
+  crew/llms.py                 model settings
+  scoring.py                   shared scoring and the rules path's targets
+  recommend.py                 rules path and the report
+  runlog.py                    run log and training load
+  tools.py                     demo data and the free-window rule
+  providers/                   location, weather (Open-Meteo), trails (Overpass)
+scripts/                       generate_data, capture_fixtures, smoke_test_models
+tests/                         pytest suite and fixtures
 ```
 
-## Extending
+## Ideas for later
 
-- **Real calendar** — replace `get_morning_schedule()` in `trail_scout/tools.py` with a Google Calendar / CalDAV fetch; the agent and fallback both consume the same shape.
-- **Real weather** — swap `get_weather()` for a free API like [Open-Meteo](https://open-meteo.com/) and map conditions onto `Sunny/Shaded/Cloudy`.
-- **Your trails** — edit `data/trails.csv` directly; the header row is the only contract.
-- **Pace tuning** — adjust `PACE_MIN_PER_KM` in `tools.py` to your own pace per difficulty level.
+Private brief delivery (Slack, Telegram or email), a real calendar from an ICS link, a trail-closures researcher agent, travel time to the trailhead, a confirm-or-swap step with a person in the loop, a weekly planner crew, Strava import, a gear advisor, group runs, an evaluation set, and token-cost tracking.
 
 ## License
 
