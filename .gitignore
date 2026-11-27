@@ -1,4 +1,10 @@
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
 .env
+
+# Personal data: never commit (the repo is public)
+data/cache/
+data/run_log.csv
+data/trail_prefs.csv

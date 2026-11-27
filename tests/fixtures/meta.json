@@ -1,0 +1,31 @@
+{
+  "near": "Boulder, CO",
+  "radius_km": 3.0,
+  "date": "2026-11-25",
+  "location": {
+    "lat": 40.01,
+    "lon": -105.27,
+    "label": "Boulder, Colorado",
+    "timezone": "America/Denver"
+  },
+  "window": {
+    "start": "06:30",
+    "end": "08:15",
+    "minutes": 105,
+    "constraint": "first event 'Team stand-up' at 09:00, less a 45-min get-ready buffer",
+    "events": [
+      {
+        "start": "09:00",
+        "end": "09:30",
+        "title": "Team stand-up",
+        "date": "2026-11-25"
+      },
+      {
+        "start": "11:00",
+        "end": "12:00",
+        "title": "Project sync",
+        "date": "2026-11-25"
+      }
+    ]
+  }
+}

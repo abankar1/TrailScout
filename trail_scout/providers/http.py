@@ -1,0 +1,33 @@
+"""One shared HTTP client for the live providers.
+
+The User-Agent is a generic app name: Overpass rejects curl-style agents, and
+nothing identifying the user is ever sent. Tests swap the transport so no
+request leaves the machine.
+
+Usage:
+    from trail_scout.providers import http
+    with http.client() as c:
+        c.get("https://api.open-meteo.com/v1/forecast", params={...})
+    http.set_transport(httpx.MockTransport(handler))   # in tests
+"""
+
+from __future__ import annotations
+
+import httpx
+
+USER_AGENT = "trail-scout/0.2"
+_transport: httpx.BaseTransport | None = None
+
+
+def set_transport(transport: httpx.BaseTransport | None) -> None:
+    global _transport
+    _transport = transport
+
+
+def client(timeout: float | httpx.Timeout = 30.0) -> httpx.Client:
+    return httpx.Client(
+        timeout=timeout,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+        transport=_transport,
+        follow_redirects=True,
+    )

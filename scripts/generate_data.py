@@ -1,15 +1,20 @@
-"""Generate dummy data for Trail-Scout: an approved-trails CSV and a fake calendar.
+"""Generate Trail-Scout's demo data: the trails CSV and the weekday calendar template.
 
-Run from the repo root:
+The calendar is a weekly template, so it never runs out. Put one-off changes
+under "dated" in data/schedule.json, keyed by YYYY-MM-DD; a dated entry
+replaces that day's weekday events (an empty list means a free morning).
 
-    python scripts/generate_data.py
+The run log (data/run_log.csv) is personal and is not generated here; demo
+mode builds a synthetic history on the fly instead.
+
+Usage:
+    python scripts/generate_data.py            # rewrite data/trails.csv and data/schedule.json
 """
 
 from __future__ import annotations
 
 import csv
 import json
-from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,6 +58,25 @@ TRAILS = [
 
 CSV_HEADERS = ["Hike Name", "Length (km)", "Strenuous Level", "Surrounding Type"]
 
+STANDUP_EARLY = {"start": "09:00", "end": "09:30", "title": "Team stand-up"}
+STANDUP_LATE = {"start": "09:45", "end": "10:15", "title": "Team stand-up"}
+PROJECT_SYNC = {"start": "11:00", "end": "12:00", "title": "Project sync"}
+ONE_ON_ONE = {"start": "08:30", "end": "09:00", "title": "1:1 with manager"}
+BRUNCH = {"start": "11:30", "end": "12:30", "title": "Brunch with friends"}
+
+SCHEDULE = {
+    "weekly": {
+        "Mon": [STANDUP_EARLY, PROJECT_SYNC],
+        "Tue": [STANDUP_LATE, PROJECT_SYNC],
+        "Wed": [STANDUP_EARLY, PROJECT_SYNC],
+        "Thu": [STANDUP_LATE, PROJECT_SYNC],
+        "Fri": [ONE_ON_ONE, STANDUP_LATE, PROJECT_SYNC],
+        "Sat": [BRUNCH],
+        "Sun": [BRUNCH],
+    },
+    "dated": {},
+}
+
 
 def write_trails_csv() -> Path:
     path = DATA / "trails.csv"
@@ -63,35 +87,13 @@ def write_trails_csv() -> Path:
     return path
 
 
-def write_calendar_json() -> Path:
-    """A dummy work calendar: two weeks of events starting today.
-
-    Weekdays get a morning stand-up plus assorted meetings; weekends stay
-    light so the agent has more room to suggest longer trails.
-    """
-    events = []
-    start = date.today()
-    for offset in range(14):
-        day = start + timedelta(days=offset)
-        iso = day.isoformat()
-        if day.weekday() < 5:  # Mon-Fri
-            first_meeting = "09:00" if day.weekday() in (0, 2) else "09:45"
-            events.append(
-                {"date": iso, "start": first_meeting, "end": "09:30" if first_meeting == "09:00" else "10:15",
-                 "title": "Team stand-up"}
-            )
-            events.append({"date": iso, "start": "11:00", "end": "12:00", "title": "Project sync"})
-            if day.weekday() == 4:
-                events.append({"date": iso, "start": "08:30", "end": "09:00", "title": "1:1 with manager"})
-        else:
-            events.append({"date": iso, "start": "11:30", "end": "12:30", "title": "Brunch with friends"})
-
-    path = DATA / "calendar.json"
-    path.write_text(json.dumps({"events": events}, indent=2) + "\n")
+def write_schedule_json() -> Path:
+    path = DATA / "schedule.json"
+    path.write_text(json.dumps(SCHEDULE, indent=2) + "\n")
     return path
 
 
 if __name__ == "__main__":
     DATA.mkdir(exist_ok=True)
     print(f"Wrote {write_trails_csv().relative_to(ROOT)} ({len(TRAILS)} trails)")
-    print(f"Wrote {write_calendar_json().relative_to(ROOT)}")
+    print(f"Wrote {write_schedule_json().relative_to(ROOT)}")

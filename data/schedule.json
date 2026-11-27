@@ -1,0 +1,84 @@
+{
+  "weekly": {
+    "Mon": [
+      {
+        "start": "09:00",
+        "end": "09:30",
+        "title": "Team stand-up"
+      },
+      {
+        "start": "11:00",
+        "end": "12:00",
+        "title": "Project sync"
+      }
+    ],
+    "Tue": [
+      {
+        "start": "09:45",
+        "end": "10:15",
+        "title": "Team stand-up"
+      },
+      {
+        "start": "11:00",
+        "end": "12:00",
+        "title": "Project sync"
+      }
+    ],
+    "Wed": [
+      {
+        "start": "09:00",
+        "end": "09:30",
+        "title": "Team stand-up"
+      },
+      {
+        "start": "11:00",
+        "end": "12:00",
+        "title": "Project sync"
+      }
+    ],
+    "Thu": [
+      {
+        "start": "09:45",
+        "end": "10:15",
+        "title": "Team stand-up"
+      },
+      {
+        "start": "11:00",
+        "end": "12:00",
+        "title": "Project sync"
+      }
+    ],
+    "Fri": [
+      {
+        "start": "08:30",
+        "end": "09:00",
+        "title": "1:1 with manager"
+      },
+      {
+        "start": "09:45",
+        "end": "10:15",
+        "title": "Team stand-up"
+      },
+      {
+        "start": "11:00",
+        "end": "12:00",
+        "title": "Project sync"
+      }
+    ],
+    "Sat": [
+      {
+        "start": "11:30",
+        "end": "12:30",
+        "title": "Brunch with friends"
+      }
+    ],
+    "Sun": [
+      {
+        "start": "11:30",
+        "end": "12:30",
+        "title": "Brunch with friends"
+      }
+    ]
+  },
+  "dated": {}
+}
