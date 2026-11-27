@@ -41,7 +41,7 @@ python scripts/smoke_test_models.py      # one-time check, costs a few cents
 python main.py
 ```
 
-The coach, conditions analyst and selector use `claude-opus-5-5`; the brief writer uses `claude-haiku-5-5`. Override them with `TRAIL_SCOUT_MODEL` and `TRAIL_SCOUT_WRITER_MODEL`. If the smoke test fails on the judgment model's tool loop, set `TRAIL_SCOUT_MODEL=claude-opus-4-8`. Add `--show-agents` to watch CrewAI's live agent log. CrewAI telemetry and tracing are off by default.
+The coach, conditions analyst and selector use `claude-opus-5-5`; the brief writer uses `claude-haiku-5-5`. The smoke test passed with both models on CrewAI 1.15.44 (2026-11-27). Override them with `TRAIL_SCOUT_MODEL` and `TRAIL_SCOUT_WRITER_MODEL`. If the smoke test fails on the judgment model's tool loop, set `TRAIL_SCOUT_MODEL=claude-opus-4-8`. Add `--show-agents` to watch CrewAI's live agent log. CrewAI telemetry and tracing are off by default.
 
 ### Log your runs
 
