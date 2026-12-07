@@ -31,6 +31,7 @@ Or let `run.sh` do it: it creates `.venv` with the newest Python from 3.10 to 3.
 ```bash
 python main.py                          # replay the first recorded demo day (the default)
 python main.py --date 2026-12-13        # replay another recorded day
+python main.py --list-replays           # the recorded days you can replay
 python main.py --llm qwen               # today, the crew on local Qwen
 python main.py --llm hosted             # today, the crew on the hosted models
 python main.py --llm rules              # today, the free rules path (same as --no-llm)
@@ -42,6 +43,24 @@ python main.py --show-agents            # CrewAI's live agent log and Flow panel
 WEATHER=Cloudy python main.py --llm rules --offline   # override the demo weather
 python main.py ui                       # the web UI on http://127.0.0.1:8000
 ```
+
+### Your own choices
+
+By default the coach (or the rules) chooses the effort and run time, and the calendar sets the window. Any of these replaces that choice; anything left out is still decided for you:
+
+```bash
+python main.py --llm qwen --effort long          # easy, moderate or long
+python main.py --llm qwen --minutes 75           # run time in minutes
+python main.py --llm rules --km 9                # trails of about 9 km (7.2 to 10.8 km)
+python main.py --llm rules --start 06:00 --end 07:15   # your own window
+```
+
+- **Effort and minutes** go to the coach as fixed, and its guardrail rejects a target that changes them. The coach still writes the rationale against the training load. Effort alone takes the usual length for it (easy 45, moderate 60, long 100 min); minutes alone keep the coach's effort.
+- **Length** keeps trails within 20% of it. If none fits the window, the plan says so and suggests another length, a longer window or a bigger radius.
+- **Start and end** replace the calendar's free window; the trace notes what the calendar allowed. A window under 10 minutes, or minutes longer than the window, are refused before planning.
+- **Replay** refuses all of these, because the recorded answers only fit the recorded requests.
+
+`./run.sh` asks the same questions after the day and place; answering yes to the first one skips them.
 
 `--llm` chooses who plans; [models-and-replay.md](models-and-replay.md) compares the four. Replay covers recorded demo days only: it refuses `--near` and unrecorded dates, and says which days exist. A Qwen or hosted plan stops with a clear message when Ollama or the model isn't installed, or no key is set. The report ends with the decision tree described in [web-ui.md](web-ui.md).
 

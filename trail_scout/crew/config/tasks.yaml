@@ -8,7 +8,7 @@ coach_task:
 
     Choose the effort (rest, easy, moderate or long) and a target running
     time in minutes. The target must not exceed the window's minutes. Use
-    "rest" with target 0 only if the load clearly calls for a day off.
+    "rest" with target 0 only if the load clearly calls for a day off.{requests}
   expected_output: >
     A SessionTarget: effort, target_minutes, and a one or two sentence
     rationale that cites the load figures you relied on.

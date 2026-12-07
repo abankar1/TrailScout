@@ -47,9 +47,13 @@ From those, plain Python builds up to 40 candidates, nearest first:
 
 Overpass is slow (often 30 to 60 seconds) and often busy, so Trail-Scout:
 
-- caches the result per rounded location and radius for 7 days in `data/cache/`
+- caches the result per rounded location and radius for 7 days in `data/cache/`, and an empty result ("no trails here") for 1 day, so a place is re-checked soon
 - retries a busy server (429, 502, 503, 504) after 5 and then 15 seconds, then tries the mirror at `overpass.private.coffee`
-- falls back to an expired cache when every server fails, and to the demo trails if there is no cache at all
+- falls back to an expired cache when every server fails
+
+**Widening.** Small towns often have no mapped trails within 6 km. When the asked radius finds none, Trail-Scout searches 15 km and then 30 km, and notes the widening in the report.
+
+**Real places get real trails or none.** If nothing is mapped within 30 km, or Overpass can't be reached and nothing is cached, the plan says so and suggests no trail. It does not show the fictional demo trails, because they would read like real trails at that place. Demo trails are used only when there is no location: demo mode, `--offline`, replay, or a place that can't be found.
 
 `TRAIL_SCOUT_OVERPASS_URL` replaces the endpoint list (comma-separated).
 

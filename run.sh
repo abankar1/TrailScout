@@ -7,6 +7,7 @@
 #   ./run.sh --date 2026-12-13        # replay a recorded crew run (the default planner)
 #   ./run.sh --llm qwen --near "Boulder, CO"   # local Qwen, live data near a place (starts and stops Ollama)
 #   ./run.sh --llm rules --offline    # demo data, no network, no model
+#   ./run.sh --llm qwen --effort long --minutes 75 --km 9   # your own choices instead of the coach's
 #   ./run.sh ui                       # the web UI on http://127.0.0.1:8000
 #   ./run.sh log --trail "Mesa Trail" --minutes 52 --effort easy
 #   ./run.sh record                   # re-record the replay cassettes with local Qwen
@@ -113,6 +114,28 @@ ask_where_and_when() {
     args+=(--radius-km "$radius")
   fi
   args+=(--date "$(ask_matching "Which day? (YYYY-MM-DD)" "$(date +%F)" "$DATE_RE" "Use the form 2026-12-06.")")
+  ask_own_choices
+}
+
+TIME_RE='^([01][0-9]|2[0-3]):[0-5][0-9]$'
+
+ask_own_choices() { # by default the coach picks effort and minutes, and the calendar the time
+  local effort minutes km start end
+  if ask_yes "Let Trail-Scout choose the effort and duration, and your calendar the time?" y; then
+    return
+  fi
+  echo "Leave any answer blank to let Trail-Scout (or your calendar) decide it." >&2
+  effort="$(ask_choice "How hard should it be?" 1 "The coach decides" easy moderate long)"
+  if [ "$effort" != "The coach decides" ]; then args+=(--effort "$effort"); fi
+  minutes="$(ask_matching "How many minutes?" "" '^$|^[1-9][0-9]*$' "Enter whole minutes, like 45, or leave it blank.")"
+  if [ -n "$minutes" ]; then args+=(--minutes "$minutes"); fi
+  km="$(ask_matching "Trail length in km (trails within 20% are kept)?" "" "^$|$NUMBER_RE" \
+    "Enter a number of km, like 8, or leave it blank.")"
+  if [ -n "$km" ]; then args+=(--km "$km"); fi
+  start="$(ask_matching "Start after (HH:MM)?" "" "^$|$TIME_RE" "Use the form 06:30, or leave it blank.")"
+  if [ -n "$start" ]; then args+=(--start "$start"); fi
+  end="$(ask_matching "Back by (HH:MM)?" "" "^$|$TIME_RE" "Use the form 08:00, or leave it blank.")"
+  if [ -n "$end" ]; then args+=(--end "$end"); fi
 }
 
 ask_replay_day() {
