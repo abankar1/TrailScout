@@ -116,6 +116,28 @@ def score_trails(
     return rows[:top] if top else rows
 
 
+EFFORT_MINUTES = {"easy": 45, "moderate": 60, "long": 100}
+KM_TOLERANCE = 0.2   # "about 8 km" means 6.4 to 9.6 km
+
+
+def km_range(km: float) -> tuple[float, float]:
+    return round(km * (1 - KM_TOLERANCE), 1), round(km * (1 + KM_TOLERANCE), 1)
+
+
+def with_request(target: SessionTarget, effort: str | None, minutes: int | None,
+                 window_minutes: int) -> SessionTarget:
+    """The runner's own effort and minutes win over a computed target; what they left
+    unset keeps the target's value (or, for minutes, the usual length of their effort)."""
+    if not (effort or minutes):
+        return target
+    asked = " and ".join(p for p in (f"{effort} effort" if effort else "", f"{minutes} min" if minutes else "") if p)
+    new_effort = effort or (target.effort if target.effort != "rest" else "easy")
+    new_minutes = minutes or (EFFORT_MINUTES[new_effort] if effort and effort != target.effort
+                              else target.target_minutes) or EFFORT_MINUTES[new_effort]
+    return SessionTarget(effort=new_effort, target_minutes=min(new_minutes, window_minutes),
+                         rationale=f"you asked for {asked}")
+
+
 def default_target(load: TrainingLoad | None, window_minutes: int, day: date) -> SessionTarget:
     """The rules path's stand-in for the coach."""
     weekend = day.weekday() >= 5

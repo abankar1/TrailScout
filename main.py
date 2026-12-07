@@ -9,6 +9,8 @@ Usage:
     python main.py --llm rules              # no crew: the deterministic rules (same as --no-llm)
     python main.py --llm qwen --near "Boulder, CO"   # live weather and OpenStreetMap trails
     python main.py --llm rules --offline    # demo weather and demo trails, no network
+    python main.py --llm qwen --effort long --minutes 75      # your own effort and time; the coach explains
+    python main.py --llm rules --km 8 --start 06:00 --end 07:30   # a trail of about 8 km, your own window
     python main.py --quiet                  # answer only, without the trace and decision tree
     python main.py --show-agents            # also print CrewAI's live agent log
     WEATHER=Cloudy python main.py --llm rules --offline   # override the demo weather
@@ -16,6 +18,10 @@ Usage:
 
     python main.py log --trail "Mesa Trail" --minutes 52 --effort easy
     python main.py log --trail demo:old-mill-path --minutes 35 --effort easy --date 2026-12-03
+
+By default the coach picks the effort and minutes, and the calendar sets the run window. Any of
+--effort, --minutes, --km (trail length, within 20%), --start and --end overrides that part only;
+replay cassettes can't take them, because they were recorded on fixed inputs.
 
 In a terminal, a replay without --date asks which recorded day to use (Enter takes the first).
 
@@ -26,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from datetime import date
 
@@ -81,21 +88,24 @@ def cmd_plan(args: argparse.Namespace) -> int:
     from trail_scout.flow import check_backend, run_plan
     from trail_scout.recommend import format_report
 
+    from trail_scout.models import RunRequest
+
     if args.list_replays:
         return list_replays()
     backend = "rules" if args.no_llm else args.llm
+    asked = RunRequest(effort=args.effort, minutes=args.minutes, km=args.km, start=args.start, end=args.end)
     scenarios = list_scenarios() if backend == "replay" else []
-    if (backend == "replay" and args.date is None and not args.near and len(scenarios) > 1
+    if (backend == "replay" and args.date is None and not args.near and not asked.is_set() and len(scenarios) > 1
             and sys.stdin.isatty() and sys.stdout.isatty()):
         args.date = choose_replay_day(scenarios)
         if args.date is None:
             return 130
-    day, error = check_backend(backend, args.date, args.near)
+    day, error = check_backend(backend, args.date, args.near, asked)
     if error:
         print(error, file=sys.stderr)
         return 2
     state = run_plan(day=day, near=args.near, radius_km=args.radius_km, offline=args.offline,
-                     backend=backend, verbose=args.show_agents)
+                     backend=backend, verbose=args.show_agents, asked=asked)
     print(format_report(state, verbose=not args.quiet))
     if not args.quiet and state.window is not None:
         print("\nDecision tree:")
@@ -135,6 +145,22 @@ def cmd_log(args: argparse.Namespace) -> int:
     return 0
 
 
+def _clock(text: str) -> str:
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", text.strip())
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a time like 06:30")
+    return f"{int(m.group(1)):02d}:{m.group(2)}"
+
+
+def _positive(kind):
+    def parse(text: str):
+        value = kind(text)
+        if value <= 0:
+            raise argparse.ArgumentTypeError("must be more than 0")
+        return value
+    return parse
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="Trail-Scout", description="Morning-run trail planner")
     sub = parser.add_subparsers(dest="command")
@@ -151,6 +177,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-llm", action="store_true", help="Same as --llm rules")
     parser.add_argument("--list-replays", action="store_true", help="List the recorded demo days you can replay")
     parser.add_argument("--quiet", action="store_true", help="Print only the suggestion")
+    own = parser.add_argument_group("your own choices (default: the coach and the calendar decide)")
+    own.add_argument("--effort", choices=["easy", "moderate", "long"], help="How hard today's run should be")
+    own.add_argument("--minutes", type=_positive(int), help="How long to run, in minutes")
+    own.add_argument("--km", type=_positive(float), help="Trail length in km; trails within 20%% are kept")
+    own.add_argument("--start", type=_clock, help="Earliest start, HH:MM (instead of the calendar's)")
+    own.add_argument("--end", type=_clock, help="Latest finish, HH:MM (instead of the calendar's)")
     parser.add_argument("--show-agents", action="store_true", help="Print CrewAI's live agent log")
 
     log = sub.add_parser("log", help="Record a run you did")

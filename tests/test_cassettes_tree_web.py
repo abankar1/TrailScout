@@ -214,3 +214,13 @@ def test_cli_lists_recorded_days(capsys):
     assert main.main(["--list-replays"]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
     assert [line.split()[0] for line in lines] == RECORDED
+
+
+def test_api_plan_with_own_choices(client):
+    r = client.post("/api/plan", json={"backend": "rules", "day": "2026-12-09", "offline": True,
+                                       "effort": "long", "minutes": 75, "km": 9})
+    body = r.json()
+    assert r.status_code == 200 and body["target"]["target_minutes"] == 75
+    assert body["asked"] == {"effort": "long", "minutes": 75, "km": 9.0}
+    assert client.post("/api/plan", json={"backend": "replay", "minutes": 40}).status_code == 400
+    assert client.post("/api/plan", json={"backend": "rules", "start": "6am"}).status_code == 422

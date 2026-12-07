@@ -37,6 +37,7 @@ Three of the four answers are checked in code before anything is reported (`trai
 
 `make_target_guardrail` checks the coach's `SessionTarget`:
 
+- If you chose an effort or minutes (`--effort`, `--minutes`), the target must keep them. The coach gets them in its task as fixed, and still explains them against the training load.
 - The target must not be longer than the free window.
 - A rest day has a target of 0 minutes, and any other effort a target above 0.
 

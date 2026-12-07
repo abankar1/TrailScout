@@ -69,6 +69,8 @@ python main.py --list-replays        # the recorded demo days (a bare replay ask
 python main.py --date 2026-12-13     # replay another recorded day
 python main.py --llm qwen            # plan today with the local model
 python main.py --radius-km 10        # wider trail search (default 6 km)
+python main.py --llm qwen --effort long --minutes 75 --km 9   # your own effort, time and trail length
+python main.py --llm rules --start 06:00 --end 07:15          # your own window instead of the calendar's
 python main.py --no-llm              # the free rules path (same as --llm rules)
 python main.py --quiet               # answer only, no trace or decision tree
 python main.py --show-agents         # also print CrewAI's live agent log

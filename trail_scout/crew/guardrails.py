@@ -2,7 +2,8 @@
 error back to the agent and retries.
 
   coach     the target must fit the free window; "rest" means 0 minutes, any
-            other effort more than 0
+            other effort more than 0; the runner's own effort and minutes, if
+            they set them, are kept exactly
   selector  the pick must name a trail_id from today's candidates, and that
             trail's own estimated time (recomputed here, not taken from the
             model) must fit the free window
@@ -43,14 +44,20 @@ def _parse(output: Any, model=TrailPick):
     return model.model_validate(json.loads(match.group(0) if match else text))
 
 
-def make_target_guardrail(window_minutes: int) -> Callable[[Any], tuple[bool, Any]]:
-    """The coach's target must fit the free window, and agree with the effort."""
+def make_target_guardrail(window_minutes: int, effort: str | None = None,
+                          minutes: int | None = None) -> Callable[[Any], tuple[bool, Any]]:
+    """The coach's target must fit the free window, agree with the effort, and keep
+    the effort and minutes the runner asked for, if they asked."""
 
     def guard(output):  # no annotations: CrewAI validates them
         try:
             target = _parse(output, SessionTarget)
         except (ValidationError, ValueError, json.JSONDecodeError) as exc:
             return False, f"Answer must be SessionTarget JSON: {exc}"
+        if effort and target.effort != effort:
+            return False, f"The runner asked for a {effort} run: set effort to {effort!r}."
+        if minutes and target.target_minutes != minutes:
+            return False, f"The runner asked for {minutes} minutes: set target_minutes to {minutes}."
         if target.target_minutes > window_minutes:
             return False, (f"target_minutes {target.target_minutes} is more than the {window_minutes}-minute "
                            f"free window. Choose {window_minutes} or less.")

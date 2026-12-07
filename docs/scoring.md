@@ -49,6 +49,8 @@ The rules path stands in for the coach and the analyst.
 
 The target never exceeds the free window.
 
+**Your own choices** (`with_request`) replace parts of the target, on both paths: an asked effort with no minutes takes its usual length (easy 45, moderate 60, long 100 min), asked minutes keep the chosen effort, and the result is capped at the window. An asked length (`--km`) keeps only trails within 20% of it before scoring (`km_range`).
+
 **Weather preference** (`preference_for`): shaded when it's sunny, when it feels 26 °C or warmer, or when wind reaches 35 km/h; exposed when it's cloudy; otherwise any.
 
 The top score is the pick, and the next two are the alternatives.

@@ -49,7 +49,7 @@ A cassette is one recorded crew run on a fixed demo scenario: the demo calendar,
 - **Recording.** It wraps a live model, passes every call through, and stores the answer under the agent's role. Text, structured answers (pydantic models) and native tool calls are all stored as JSON.
 - **Replaying.** It returns each agent's recorded answers in order. It reports the same tool-calling ability the recording used, so CrewAI takes the same path.
 - **Drift.** Each call also stores a digest of its request. If the inputs changed since recording, for example an edited `data/schedule.json` or a `WEATHER` override, the replay still runs and the report says which agents drifted.
-- **Isolation.** In replay mode the Flow ignores your location and your real run log, because the recorded answers only make sense for the demo inputs.
+- **Isolation.** In replay mode the Flow ignores your location and your real run log, because the recorded answers only make sense for the demo inputs. For the same reason replay refuses your own effort, minutes, length or window.
 
 **Recorded scenarios:**
 

@@ -212,7 +212,7 @@ def test_no_mapped_trails_means_no_pick_not_demo_trails(isolated, monkeypatch):
     assert s.path == "no_fit" and s.pick is None and not s.trails
     assert s.no_trails == "OpenStreetMap has no mapped trails within 30 km of Marfa, Texas"
     assert "demo" not in s.trails_source
-    assert planner_label(s) == "nobody: no trails nearby"
+    assert planner_label(s) == "nobody: no suitable trail"
     assert "No trail to suggest" in format_report(s) and "Whispering Pines" not in format_report(s)
     node = build_tree(s)["children"][0]
     assert node["question"] == "Which trails are nearby?" and node["status"] == "dead_end"
@@ -295,3 +295,68 @@ def test_a_brief_that_keeps_inventing_numbers_is_left_out(isolated, monkeypatch)
     assert s.path == "crew" and s.pick and s.brief == ""
     assert any("left out" in n for n in s.notes)
     assert "Fits your" in format_report(s)          # the code-written summary stands in for the brief
+
+
+# --- The runner's own effort, minutes, trail length and window -----------------
+
+def test_own_choices_override_only_what_was_set():
+    from trail_scout import scoring
+    from trail_scout.models import SessionTarget
+
+    coach = SessionTarget(effort="moderate", target_minutes=60, rationale="load")
+    assert scoring.with_request(coach, None, None, 105) is coach
+    assert scoring.with_request(coach, "long", None, 105).target_minutes == 100        # usual length of a long run
+    assert scoring.with_request(coach, "long", None, 80).target_minutes == 80           # but never past the window
+    t = scoring.with_request(coach, None, 40, 105)
+    assert (t.effort, t.target_minutes, t.rationale) == ("moderate", 40, "you asked for 40 min")
+    assert scoring.km_range(8) == (6.4, 9.6)
+
+
+def test_own_window_and_checks():
+    from trail_scout.models import RunRequest
+
+    w = tools.get_available_time(date(2026, 12, 9))
+    own = flow_mod.custom_window(w, RunRequest(start="06:00", end="07:15"))
+    assert (own.start, own.end, own.minutes) == ("06:00", "07:15", 75) and "set by you" in own.constraint
+    assert flow_mod.custom_window(w, RunRequest()) is w
+    check = lambda backend, **k: flow_mod.check_backend(backend, date(2026, 12, 9), None, RunRequest(**k))[1]  # noqa: E731
+    assert "can't take" in check("replay", effort="long")
+    assert "doesn't fit" in check("rules", start="06:00", end="07:00", minutes=90)
+    assert "too short" in check("rules", start="07:00", end="07:05")
+    assert check("rules", effort="long", minutes=75, km=9) is None
+    assert flow_mod.requests_text(RunRequest()) == ""           # no choices: the coach's prompt is unchanged
+
+
+def test_rules_plan_follows_own_choices(isolated):
+    from trail_scout.decision_tree import build_tree
+    from trail_scout.models import RunRequest
+
+    s = flow_mod.run_plan(day=date(2026, 12, 9), offline=True, verbose=False,
+                          asked=RunRequest(effort="long", minutes=75, km=9, start="06:00", end="08:00"))
+    assert (s.target.effort, s.target.target_minutes) == ("long", 75)
+    assert s.window.minutes == 120 and all(7.2 <= t.length_km <= 10.8 for t in s.trails)
+    assert any(n.startswith("you asked for") for n in s.notes)
+    root = build_tree(s)
+    effort = root["children"][0]["children"][0]
+    assert root["by"] == "you" and effort["by"] == "you" and "about 9 km" in root["children"][0]["detail"]
+
+    none = flow_mod.run_plan(day=date(2026, 12, 9), offline=True, verbose=False, asked=RunRequest(km=40))
+    assert none.path == "no_fit" and "about 40 km" in none.no_trails
+
+
+def test_coach_must_keep_the_runners_choices():
+    from trail_scout.crew.guardrails import make_target_guardrail
+    from trail_scout.models import SessionTarget
+
+    guard = make_target_guardrail(window_minutes=105, effort="long", minutes=75)
+    out = lambda **k: type("O", (), {"pydantic": SessionTarget(rationale="r", **k)})()  # noqa: E731
+    assert guard(out(effort="long", target_minutes=75))[0]
+    assert "asked for a long run" in guard(out(effort="moderate", target_minutes=75))[1]
+    assert "asked for 75 minutes" in guard(out(effort="long", target_minutes=90))[1]
+
+
+def test_cli_rejects_a_bad_time():
+    import main
+
+    with pytest.raises(SystemExit):
+        main.main(["--llm", "rules", "--start", "25:00"])

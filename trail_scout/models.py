@@ -47,6 +47,32 @@ class Window(BaseModel):
     events: list[dict] = []
 
 
+class RunRequest(BaseModel):
+    """What the runner asked for. Anything left unset is decided as usual: effort and
+    minutes by the coach (or the rules), the run window by the calendar."""
+
+    effort: Literal["easy", "moderate", "long"] | None = None
+    minutes: int | None = Field(default=None, gt=0, description="Running time to aim for")
+    km: float | None = Field(default=None, gt=0, description="Trail length, about (within 20%)")
+    start: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="HH:MM")
+    end: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="HH:MM")
+
+    def is_set(self) -> bool:
+        return any(v is not None for v in self.model_dump().values())
+
+    def describe(self) -> str:
+        parts = []
+        if self.effort:
+            parts.append(f"{self.effort} effort")
+        if self.minutes:
+            parts.append(f"{self.minutes} min")
+        if self.km:
+            parts.append(f"a trail of about {self.km:g} km")
+        if self.start or self.end:
+            parts.append(f"running {self.start or 'from the usual start'} to {self.end or 'the usual end'}")
+        return ", ".join(parts)
+
+
 class WeatherSummary(BaseModel):
     condition: Condition
     source: str
@@ -135,6 +161,7 @@ class ScoutState(FlowState):
     load: TrainingLoad | None = None
     trails: list[Trail] = []
     trails_source: str = ""
+    asked: RunRequest = RunRequest()  # the runner's own choices, if any
     no_trails: str | None = None      # why there are no real trails for a real place (no demo stand-ins)
     shortlist: list[dict] = []
     target: SessionTarget | None = None

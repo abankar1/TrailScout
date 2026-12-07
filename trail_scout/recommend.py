@@ -23,7 +23,8 @@ THIN = "-" * 60
 
 def apply_rules(s: ScoutState) -> None:
     day = date.fromisoformat(s.day)
-    target = scoring.default_target(s.load, s.window.minutes, day)
+    target = scoring.with_request(scoring.default_target(s.load, s.window.minutes, day),
+                                  s.asked.effort, s.asked.minutes, s.window.minutes)
     preference = scoring.preference_for(s.weather)
     rows = scoring.score_trails(s.trails, target_minutes=target.target_minutes,
                                 max_minutes=s.window.minutes, preference=preference,
@@ -74,7 +75,7 @@ def planner_label(s: ScoutState) -> str:
     if s.path == "crew":
         return f"the crew, from {s.model_label}" if s.backend == "replay" else f"the crew on {s.model_label}"
     if s.path == "no_fit":
-        return "nobody: no trails nearby" if s.no_trails else "nobody: no trail fits the window"
+        return "nobody: no suitable trail" if s.no_trails else "nobody: no trail fits the window"
     return "the rules"
 
 
@@ -113,8 +114,9 @@ def format_report(s: ScoutState, verbose: bool = True) -> str:
         lines.append(THIN)
 
     if s.no_trails:
-        lines.append(f"No trail to suggest: {s.no_trails}. Try a bigger --radius-km (up to 50), "
-                     "a nearby town, or a run from home.")
+        hint = ("Try another --km, a longer window, or a bigger --radius-km (up to 50)." if s.asked.km
+                else "Try a bigger --radius-km (up to 50), a nearby town, or a run from home.")
+        lines.append(f"No trail to suggest: {s.no_trails}. {hint}")
         return "\n".join(lines)
     if s.path == "no_fit" or s.pick is None:
         lines.append(f"No trail fits the {s.window.minutes} free minutes this morning. "

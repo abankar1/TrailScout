@@ -51,15 +51,18 @@ class TrailScoutCrew:
     writer: Callable[[], Any]
     facts: dict
     brief_check: Any
+    asked_effort: str | None = None
+    asked_minutes: int | None = None
 
     def __init__(self, *, trails: list[Trail] | None = None, load: TrainingLoad | None = None,
                  window_minutes: int = 0, verbose: bool = True,
                  judgment: Callable[[], Any] | None = None, writer: Callable[[], Any] | None = None,
-                 facts: dict | None = None) -> None:
+                 facts: dict | None = None, effort: str | None = None, minutes: int | None = None) -> None:
         # Set before @CrewBase builds the agents, which happens right after __init__.
         self.trails, self.load, self.window_minutes, self.verbose = trails or [], load, window_minutes, verbose
         self.judgment, self.writer = judgment or judgment_llm, writer or writer_llm
         self.facts = facts or {}
+        self.asked_effort, self.asked_minutes = effort, minutes   # the runner's own choices, if any
         self._brief_guard, self.brief_check = make_brief_guardrail(self._brief_allowed, max_retries=2)
 
     def _brief_allowed(self) -> tuple[set[float], set[int]]:
@@ -111,7 +114,9 @@ class TrailScoutCrew:
     @task
     def coach_task(self) -> Task:
         return Task(config=self.tasks_config["coach_task"], output_pydantic=SessionTarget,
-                    guardrail=make_target_guardrail(self.window_minutes), guardrail_max_retries=2)
+                    guardrail=make_target_guardrail(self.window_minutes, effort=self.asked_effort,
+                                                    minutes=self.asked_minutes),
+                    guardrail_max_retries=2)
 
     @task
     def conditions_task(self) -> Task:

@@ -72,6 +72,10 @@
   .node.rejected { opacity: .7; }
   .node.rejected .a::before { content: "✗ "; color: var(--dim); }
   .node.dead_end { border-color: var(--warn); background: var(--warn-bg); }
+  .custom { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .custom summary { font-size: 13px; font-weight: 600; }
+  .custom summary .muted { font-weight: 400; font-size: 12px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   /* Where field: a combobox with place suggestions */
   .combo { position: relative; }
   .combo ul { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px;
@@ -111,6 +115,23 @@
         </div>
         <label for="radius">Trail search radius (km)</label>
         <input id="radius" type="number" min="1" max="50" step="1" value="6">
+        <details class="custom" id="custom">
+          <summary>Your own choices <span class="muted">(blank: the coach and calendar decide)</span></summary>
+          <label for="effort">Effort</label>
+          <select id="effort">
+            <option value="">The coach decides</option>
+            <option value="easy">Easy</option><option value="moderate">Moderate</option><option value="long">Long</option>
+          </select>
+          <div class="pair">
+            <div><label for="minutes">Duration (min)</label><input id="minutes" type="number" min="1" max="600" step="1" placeholder="coach"></div>
+            <div><label for="km">Trail length (km)</label><input id="km" type="number" min="0.5" max="100" step="0.5" placeholder="any"></div>
+          </div>
+          <div class="pair">
+            <div><label for="start">Start after</label><input id="start" type="time"></div>
+            <div><label for="end">Back by</label><input id="end" type="time"></div>
+          </div>
+          <p class="muted">Length keeps trails within 20%. Start and end replace the calendar's free window.</p>
+        </details>
       </div>
 
       <button id="plan-btn" type="submit">Plan my run</button>
@@ -231,9 +252,11 @@ function render(r) {
   const w = r.window;
   const head = `<p class="muted">${esc(r.day)} · ${esc(r.location_label)} · planned by ${esc(r.planner)}</p>`;
   if (!r.pick && r.no_trails) {
-    $("pick-card").innerHTML = `${head}<p class="pick-name">No trails nearby</p>
+    const byLength = r.asked && r.asked.km;
+    $("pick-card").innerHTML = `${head}<p class="pick-name">${byLength ? `No trail of about ${esc(r.asked.km)} km` : "No trails nearby"}</p>
       <p>${esc(r.no_trails.charAt(0).toUpperCase() + r.no_trails.slice(1))}.</p>
-      <p class="muted">Try a bigger search radius (up to 50 km), a nearby town, or a run from home.</p>`;
+      <p class="muted">${byLength ? "Try another length, a longer window, or a bigger search radius (up to 50 km)."
+        : "Try a bigger search radius (up to 50 km), a nearby town, or a run from home."}</p>`;
   } else if (!r.pick) {
     $("pick-card").innerHTML = `${head}<p class="pick-name">No trail fits</p>
       <p>Only ${w.minutes} free minutes (${w.start}-${w.end}). Consider a short run from home.</p>`;
@@ -276,6 +299,19 @@ $("plan-form").addEventListener("submit", async (e) => {
     if (near === DEMO) body.offline = true;
     else if (near && near !== SAVED) body.near = near;
     else if (!near && !opts.has_location) body.offline = true;
+    const minutes = $("minutes").value.trim(), km = $("km").value.trim();
+    if ($("effort").value) body.effort = $("effort").value;
+    if (minutes) {
+      if (!(Number.isInteger(Number(minutes)) && Number(minutes) > 0)) { $("plan-error").textContent = "Duration must be whole minutes, like 45."; return; }
+      body.minutes = Number(minutes);
+    }
+    if (km) {
+      if (!(Number(km) > 0)) { $("plan-error").textContent = "Trail length must be a number of km, like 8."; return; }
+      body.km = Number(km);
+    }
+    if ($("start").value) body.start = $("start").value;
+    if ($("end").value) body.end = $("end").value;
+    if (body.start && body.end && body.end <= body.start) { $("plan-error").textContent = "“Back by” must be after “Start after”."; return; }
   }
   const btn = $("plan-btn");
   btn.disabled = true;
@@ -372,7 +408,7 @@ $("near-list").addEventListener("mousedown", (e) => {
 });
 
 ["log-trail", "log-minutes", "log-km"].forEach((id) => $(id).addEventListener("input", () => { $("log-error").textContent = ""; }));
-["day", "radius", "near"].forEach((id) => $(id).addEventListener("input", () => { $("plan-error").textContent = ""; }));
+["day", "radius", "near", "effort", "minutes", "km", "start", "end"].forEach((id) => $(id).addEventListener("input", () => { $("plan-error").textContent = ""; }));
 
 $("log-form").addEventListener("submit", async (e) => {
   e.preventDefault();

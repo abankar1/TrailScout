@@ -43,11 +43,14 @@ def build_tree(s: ScoutState, shown: int = 8) -> dict:
     who = (lambda agent: agent) if crew else (lambda _agent: "rules")
 
     events = "; ".join(f"{e['start']}-{e['end']} {e['title']}" for e in w.events) or "no events"
+    a = s.asked
     root = _node("Free time this morning?", f"{w.start}-{w.end}, {w.minutes} min",
-                 by="calendar", detail=f"{_sentence(w.constraint)} Morning events: {events}.")
+                 by="you" if (a.start or a.end) else "calendar",
+                 detail=f"{_sentence(w.constraint)} Morning events: {events}.")
 
     if s.no_trails:
-        root["children"].append(_node("Which trails are nearby?", "none", by="trail data",
+        question = f"Which trails are about {a.km:g} km?" if a.km else "Which trails are nearby?"
+        root["children"].append(_node(question, "none", by="trail data",
                                       detail=_sentence(s.no_trails),
                                       status="dead_end"))
         return root
@@ -57,13 +60,22 @@ def build_tree(s: ScoutState, shown: int = 8) -> dict:
                                       status="dead_end"))
         return root
 
+    length = ""
+    if a.km:
+        lo, hi = scoring.km_range(a.km)
+        length = f" Only trails of about {a.km:g} km ({lo:g} to {hi:g} km) were kept, as you asked."
     fits = _node("Which trails fit the window?", f"{len(s.trails)} trails", by="trail data",
-                 detail=f"From {s.trails_source}; anything longer than {w.minutes} min was dropped.")
+                 detail=f"From {s.trails_source}; anything longer than {w.minutes} min was dropped.{length}")
     root["children"].append(fits)
 
     t = s.target
     load = s.load
-    effort = _node("Today's effort?", f"{t.effort}, about {t.target_minutes} min", by=who("coach"),
+    chose = who("coach")
+    if a.effort and a.minutes:
+        chose = "you"
+    elif a.effort or a.minutes:
+        chose = f"you + {chose}"
+    effort = _node("Today's effort?", f"{t.effort}, about {t.target_minutes} min", by=chose,
                    detail=f"{_sentence(t.rationale)} Load: {load.runs_7d} runs, {load.km_7d} km in 7 days; "
                           f"last long {load.days_since_long} days ago, last hard {load.days_since_hard}.")
     fits["children"].append(effort)

@@ -42,7 +42,7 @@ from .. import cassettes, runlog, scoring, tools  # noqa: E402
 from ..crew import llms  # noqa: E402
 from ..decision_tree import build_tree  # noqa: E402
 from ..flow import check_backend, configured_location, run_plan  # noqa: E402
-from ..models import RunRecord, ScoutState  # noqa: E402
+from ..models import RunRecord, RunRequest, ScoutState  # noqa: E402
 from ..providers import location  # noqa: E402
 from ..recommend import format_report, planner_label  # noqa: E402
 
@@ -57,6 +57,12 @@ class PlanRequest(BaseModel):
     near: str | None = None
     radius_km: float = Field(default=6.0, gt=0, le=50)
     offline: bool = False
+    # The runner's own choices; unset means the coach (effort, minutes) or the calendar (window) decides.
+    effort: Literal["easy", "moderate", "long"] | None = None
+    minutes: int | None = Field(default=None, gt=0, le=600)
+    km: float | None = Field(default=None, gt=0, le=100)
+    start: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    end: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 class LogRequest(BaseModel):
@@ -118,6 +124,7 @@ def _result(s: ScoutState) -> dict:
         "brief": s.brief,
         "notes": s.notes,
         "no_trails": s.no_trails,
+        "asked": s.asked.model_dump(exclude_none=True),
         "token_usage": s.token_usage,
         "report": format_report(s),
         "tree": build_tree(s) if s.window else None,
@@ -142,7 +149,8 @@ def places(q: str = "") -> dict:
 @app.post("/api/plan")
 def plan(req: PlanRequest) -> dict:
     near = (req.near or "").strip() or None
-    day, error = check_backend(req.backend, req.day, near)
+    asked = RunRequest(effort=req.effort, minutes=req.minutes, km=req.km, start=req.start, end=req.end)
+    day, error = check_backend(req.backend, req.day, near, asked)
     if error:
         raise HTTPException(status_code=400, detail=error)
     if near and not req.offline:
@@ -155,7 +163,7 @@ def plan(req: PlanRequest) -> dict:
             pass  # network trouble: the Flow notes it and falls back to demo data
     with _plan_lock:
         state = run_plan(day=day, near=near, radius_km=req.radius_km, offline=req.offline,
-                         backend=req.backend, verbose=False)
+                         backend=req.backend, verbose=False, asked=asked)
     return _result(state)
 
 
