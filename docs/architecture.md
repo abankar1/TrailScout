@@ -12,7 +12,7 @@ timestamp: "2026-12-06T00:00:00Z"
 
 ## The one rule
 
-**Models choose, code computes.** Every number a plan depends on comes from plain Python: the free window, trail lengths and run times, distances, weather figures, training load and trail scores. The agents receive those as task inputs or through a tool, and make the judgment calls on top. The selector can only return a trail that the code put on today's candidate list, and a deterministic guardrail enforces it.
+**Models choose, code computes.** Every number a plan depends on comes from plain Python: the free window, trail lengths and run times, distances, weather figures, training load and trail scores. The agents receive those as task inputs or through a tool, and make the judgment calls on top. Deterministic guardrails check three of the four answers: the coach's target must fit the window, the selector can only return a trail that the code put on today's candidate list, and the brief may only use numbers from the plan.
 
 ## Step by step
 

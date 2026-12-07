@@ -1,9 +1,9 @@
 """TrailScoutCrew: four agents in a sequential process.
 
-  coach_task       (judgment model) -> SessionTarget
+  coach_task       (judgment model) -> SessionTarget, checked: the target fits the window
   conditions_task  (judgment model) -> ConditionsReport
-  selection_task   (judgment model, Score trails tool) -> TrailPick, checked by a guardrail
-  brief_task       (writer model)   -> markdown brief
+  selection_task   (judgment model, Score trails tool) -> TrailPick, checked: a candidate that fits
+  brief_task       (writer model)   -> markdown brief, checked: no number that isn't in the plan
 
 The models come from factories, so the same crew runs on the hosted models, a
 local Qwen or a replay cassette (see llms.py and trail_scout/cassettes.py).
@@ -13,20 +13,22 @@ the precomputed facts as inputs (see trail_scout/flow.py).
 
 Usage:
     crew = TrailScoutCrew(trails=state.trails, load=state.load, window_minutes=90, verbose=True,
-                          judgment=qwen_llm, writer=qwen_llm)
+                          judgment=qwen_llm, writer=qwen_llm, facts=inputs)
     result = crew.crew().kickoff(inputs={...})
 """
 
 from __future__ import annotations
 
+import json
 from typing import Any, Callable
 
 from crewai import Agent, Crew, Process, Task
 from crewai.agents.agent_builder.base_agent import BaseAgent
 from crewai.project import CrewBase, agent, crew, task
 
+from .. import scoring
 from ..models import ConditionsReport, SessionTarget, Trail, TrailPick, TrainingLoad
-from .guardrails import make_pick_guardrail
+from .guardrails import make_brief_guardrail, make_pick_guardrail, make_target_guardrail, numbers_in, times_in
 from .llms import judgment_llm, writer_llm
 from .tools import ScoreTrailsTool
 
@@ -47,13 +49,43 @@ class TrailScoutCrew:
     verbose: bool = True
     judgment: Callable[[], Any]
     writer: Callable[[], Any]
+    facts: dict
+    brief_check: Any
 
     def __init__(self, *, trails: list[Trail] | None = None, load: TrainingLoad | None = None,
                  window_minutes: int = 0, verbose: bool = True,
-                 judgment: Callable[[], Any] | None = None, writer: Callable[[], Any] | None = None) -> None:
+                 judgment: Callable[[], Any] | None = None, writer: Callable[[], Any] | None = None,
+                 facts: dict | None = None) -> None:
         # Set before @CrewBase builds the agents, which happens right after __init__.
         self.trails, self.load, self.window_minutes, self.verbose = trails or [], load, window_minutes, verbose
         self.judgment, self.writer = judgment or judgment_llm, writer or writer_llm
+        self.facts = facts or {}
+        self._brief_guard, self.brief_check = make_brief_guardrail(self._brief_allowed, max_retries=2)
+
+    def _brief_allowed(self) -> tuple[set[float], set[int]]:
+        """Numbers and clock times the brief may use: the facts given to the crew, the earlier
+        answers, the picked trails, and each start time plus each run time."""
+        texts = [json.dumps(self.facts, default=str)]
+        outputs = [t.output for t in (self.coach_task(), self.conditions_task(), self.selection_task())]
+        for out in outputs:
+            if out is not None:
+                texts.append(out.raw)
+                if out.pydantic is not None:
+                    texts.append(out.pydantic.model_dump_json())
+        target, conditions, pick = (getattr(o, "pydantic", None) if o is not None else None for o in outputs)
+        by_id = {t.trail_id: t for t in self.trails}
+        run_minutes = [target.target_minutes] if isinstance(target, SessionTarget) else []
+        if isinstance(pick, TrailPick):
+            for trail in filter(None, (by_id.get(i) for i in [pick.trail_id, *pick.alternatives])):
+                texts.append(trail.model_dump_json())
+                run_minutes.append(scoring.estimate_minutes(trail))
+        numbers = set().union(*(numbers_in(t) for t in texts))
+        times = set().union(*(times_in(t) for t in texts))
+        starts = times_in(str(self.facts.get("window_start", "")))
+        if isinstance(conditions, ConditionsReport) and conditions.start_after:
+            starts |= times_in(conditions.start_after)
+        times |= {s + m for s in starts for m in run_minutes}
+        return numbers, times
 
     @agent
     def coach(self) -> Agent:
@@ -78,7 +110,8 @@ class TrailScoutCrew:
 
     @task
     def coach_task(self) -> Task:
-        return Task(config=self.tasks_config["coach_task"], output_pydantic=SessionTarget)
+        return Task(config=self.tasks_config["coach_task"], output_pydantic=SessionTarget,
+                    guardrail=make_target_guardrail(self.window_minutes), guardrail_max_retries=2)
 
     @task
     def conditions_task(self) -> Task:
@@ -94,7 +127,8 @@ class TrailScoutCrew:
     @task
     def brief_task(self) -> Task:
         return Task(config=self.tasks_config["brief_task"],
-                    context=[self.coach_task(), self.conditions_task(), self.selection_task()])
+                    context=[self.coach_task(), self.conditions_task(), self.selection_task()],
+                    guardrail=self._brief_guard, guardrail_max_retries=2)
 
     @crew
     def crew(self) -> Crew:

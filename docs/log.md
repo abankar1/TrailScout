@@ -13,6 +13,7 @@ timestamp: "2026-12-06T00:00:00Z"
 
 - Added `run.sh`, a one-command way to set up and run the app; with no arguments it asks what to do.
 - The crew can run on a local Qwen (`qwen3.8:27b` through Ollama) as well as the hosted models, chosen with `--llm`.
+- Two more guardrails. The coach's target must fit the free window (and a rest day means 0 minutes). The brief may only use numbers from the plan; a brief that keeps inventing them is left out, with a note, instead of failing the plan.
 - Real places get real trails or none. With nothing mapped nearby, the search widens from 6 km to 15 km and then 30 km. If there's still nothing, or OpenStreetMap can't be reached, the plan says so instead of showing fictional demo trails. A "no trails here" result is cached for a day, not a week.
 - Replay days can be listed (`--list-replays`), and a replay in a terminal asks which recorded day to use.
 - The web UI's Where field lists places as you type (Open-Meteo geocoding), plus your saved location and demo data, and refuses a place it can't find.

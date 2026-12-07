@@ -231,3 +231,67 @@ def test_widened_search_is_noted(isolated, monkeypatch):
     s = flow_mod.run_plan(day=date(2026, 12, 7), near="Marfa, TX", verbose=False)
     assert s.pick and s.no_trails is None
     assert any("widened to 15 km" in n for n in s.notes)
+
+
+# --- Checks on the coach's target and the brief's numbers ---------------------
+
+def test_coach_target_must_fit_the_window_and_the_effort():
+    from trail_scout.crew.guardrails import make_target_guardrail
+    from trail_scout.models import SessionTarget
+
+    guard = make_target_guardrail(window_minutes=90)
+    out = lambda **k: type("O", (), {"pydantic": SessionTarget(rationale="r", **k)})()  # noqa: E731
+    assert guard(out(effort="easy", target_minutes=45))[0]
+    ok, msg = guard(out(effort="long", target_minutes=120))
+    assert not ok and "more than the 90-minute" in msg
+    assert not guard(out(effort="rest", target_minutes=30))[0]
+    assert not guard(out(effort="easy", target_minutes=0))[0]
+    assert guard(out(effort="rest", target_minutes=0))[0]
+
+
+def test_brief_numbers_must_come_from_the_plan():
+    from trail_scout.crew.guardrails import make_brief_guardrail, numbers_in, times_in
+
+    assert numbers_in("1. Feels −15 to -13 °C, AQI 29, 7.0 km") == {15, 13, 29, 7}     # list marker skipped
+    assert times_in("start 06:30, back by 7:24") == {390, 444}
+    allowed = lambda: ({54.0, 15.0, 2026.0, 12.0, 8.0}, {390, 444})                   # noqa: E731
+    guard, check = make_brief_guardrail(allowed, max_retries=2)
+    brief = lambda text: type("O", (), {"raw": text})()                                  # noqa: E731
+    assert guard(brief("2026-12-08: 54 min, 06:30 to 07:24, feels −15"))[0] and not check.unknown
+    ok, msg = guard(brief("54 min, back by 07:30, 6.1 km"))
+    assert not ok and "6.1" in msg and "07:30" in msg and not check.gave_up
+    assert not guard(brief("6.1 km"))[0]
+    assert guard(brief("6.1 km"))[0] and check.gave_up and check.unknown == ["6.1"]     # third miss: accepted, marked
+
+
+def test_every_cassette_passes_the_checks_first_time(isolated):
+    from trail_scout import cassettes
+    from trail_scout.crew import crew as crew_mod
+
+    made = []
+    original = crew_mod.TrailScoutCrew.__init__
+
+    def spy(self, *a, **k):
+        original(self, *a, **k)
+        made.append(self)
+    crew_mod.TrailScoutCrew.__init__ = spy
+    try:
+        for sc in cassettes.list_scenarios():
+            s = flow_mod.run_plan(day=date.fromisoformat(sc.day), backend="replay", verbose=False)
+            check = made[-1].brief_check
+            assert s.path == "crew" and s.brief and check.calls == 1 and check.failures == 0, sc.day
+    finally:
+        crew_mod.TrailScoutCrew.__init__ = original
+
+
+def test_a_brief_that_keeps_inventing_numbers_is_left_out(isolated, monkeypatch):
+    from trail_scout.crew import crew as crew_mod
+    from trail_scout.recommend import format_report
+
+    real = crew_mod.make_brief_guardrail
+    monkeypatch.setattr(crew_mod, "make_brief_guardrail",
+                        lambda allowed, max_retries=2: real(lambda: (set(), set()), max_retries=0))
+    s = flow_mod.run_plan(day=date(2026, 12, 13), backend="replay", verbose=False)
+    assert s.path == "crew" and s.pick and s.brief == ""
+    assert any("left out" in n for n in s.notes)
+    assert "Fits your" in format_report(s)          # the code-written summary stands in for the brief

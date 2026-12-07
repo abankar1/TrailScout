@@ -163,7 +163,7 @@ class TrailScoutFlow(Flow[ScoutState]):
             "trails_source": s.trails_source, "candidate_count": len(s.trails),
         }
         crew = TrailScoutCrew(trails=s.trails, load=s.load, window_minutes=s.window.minutes,
-                              verbose=s.verbose, judgment=judgment, writer=writer)
+                              verbose=s.verbose, judgment=judgment, writer=writer, facts=inputs)
         result = crew.crew().kickoff(inputs=inputs)
         outputs = {o.name: o for o in result.tasks_output}
 
@@ -177,6 +177,10 @@ class TrailScoutFlow(Flow[ScoutState]):
         s.conditions = model("conditions_task", ConditionsReport)
         s.pick = model("selection_task", TrailPick)
         s.brief = result.raw.strip()
+        if crew.brief_check.gave_up:
+            s.notes.append("the brief kept citing numbers that aren't in the plan ("
+                           + ", ".join(crew.brief_check.unknown) + "), so it is left out")
+            s.brief = ""
         usage = result.token_usage
         s.token_usage = usage.model_dump() if hasattr(usage, "model_dump") else dict(usage or {})
         if tape is not None and s.record:
