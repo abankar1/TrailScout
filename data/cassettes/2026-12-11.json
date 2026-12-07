@@ -1,0 +1,75 @@
+{
+  "day": "2026-12-11",
+  "title": "Friday: cloudy, only 75 free minutes",
+  "recorder": "local Qwen (qwen3.8:27b via Ollama)",
+  "recorded_at": "2026-12-07T01:28:17+00:00",
+  "data": "demo calendar, demo weather, demo trails, synthetic run history",
+  "pick": "Prairie Wind Path",
+  "native_tools": {
+    "Running Coach": true,
+    "Trail Conditions Analyst": true,
+    "Trail Selector": true,
+    "Morning Brief Writer": true
+  },
+  "calls": {
+    "Running Coach": [
+      {
+        "request": "669990cf52ba1105",
+        "type": "model",
+        "json": "{\"effort\":\"moderate\",\"target_minutes\":55,\"rationale\":\"Yesterday's 40-min easy run (Lakeview Promenade) provided a proper recovery day after the Dec 9 moderate, and with 6 days since the last long (Dec 5, 95 min) a moderate stimulus fits the weekly rhythm. The 7-day load of 230 min across 4 runs (30.6 km) is moderate and supports one more 55-min effort—matching the Dec 9 Eagle Point Ascent distance—while leaving 20 min in the 75-min window for warm-up and cool-down before the 08:30 1:1.\"}"
+      }
+    ],
+    "Trail Conditions Analyst": [
+      {
+        "request": "54526a01e0da11a1",
+        "type": "model",
+        "json": "{\"preference\":\"exposed\",\"avoid_unpaved\":false,\"start_after\":null,\"hazards\":[\"Possible darkness at the 06:30 start: mid-December sunrise is typically well after 06:30 in most Northern Hemisphere locations, but the exact sunrise time is not provided in the data and should not be guessed.\",\"Air quality data was not supplied for this date/location; no AQI or particle-count figure is available to confirm safe breathing conditions.\"],\"gear\":[\"Layered base and outer top for cool, overcast December conditions\",\"Headlight and/or reflective vest in case the run begins before full daylight\",\"Standard running shoes; no specific terrain or mud hazard indicated\"],\"rationale\":\"The only weather figure provided is 'Cloudy' for the 06:30–07:45 window on 2026-12-11. Cloudy plus the implied cool of mid-December means there is no sun or heat to avoid, so open/exposed trails are the pleasant choice per the shade-vs-open rule. No recent-rain figure was supplied, so I cannot confirm or rule out muddy dirt trails; in the absence of evidence, avoid_unpaved stays false. The 06:30 start is very likely pre-dawn in mid-December, but the sunrise time is a missing figure, so start_after is left null and the risk is flagged as a hazard rather than resolved with a guessed time. Air quality is likewise absent from the data and noted. No temperature, wind, or precipitation figures were provided, so no further gear or hazard calls are made.\"}"
+      }
+    ],
+    "Trail Selector": [
+      {
+        "request": "48a8a5bff21d6acb",
+        "type": "tool_calls",
+        "calls": [
+          {
+            "id": "call_0iryfz2r",
+            "name": "score_trails",
+            "arguments": "{\"target_minutes\":55,\"preference\":\"exposed\",\"effort\":\"moderate\",\"exclude_ids\":[]}"
+          }
+        ]
+      },
+      {
+        "request": "c3cabfb62873c43c",
+        "type": "tool_calls",
+        "calls": [
+          {
+            "id": "call_6or8m5qy",
+            "name": "score_trails",
+            "arguments": "{\"target_minutes\":55,\"preference\":\"exposed\",\"effort\":\"moderate\",\"exclude_ids\":[]}"
+          }
+        ]
+      },
+      {
+        "request": "768099dbcbffcbcc",
+        "type": "text",
+        "text": "{\n  \"trail_id\": \"demo:prairie-wind-path\",\n  \"trail_name\": \"Prairie Wind Path\",\n  \"est_minutes\": 54,\n  \"alternatives\": [\n    \"demo:windmill-plains\",\n    \"demo:twin-bridges-loop\"\n  ],\n  \"reasons\": [\n    \"Top score (0.993) with 54 min matching the coach's 55-min moderate target, exposed open grassland suiting the cloudy December conditions the analyst recommended.\",\n    \"Open-grassland surface with no rain or mud hazard flagged, and no recent history of this trail—good variety after last week's Lakeview Promenade easy run.\",\n    \"6.8 km sits squarely in the moderate zone, keeping weekly rhythm between Dec 9's moderate and the next long run while leaving warm-up/cool-down room in the 75-min window.\"\n  ]\n}"
+      }
+    ],
+    "Morning Brief Writer": [
+      {
+        "request": "fe7c0855c005d44e",
+        "type": "text",
+        "text": "# Friday 2026-12-11 – Prairie Wind Path (54 min)\n\n**Start 06:30 → back by 07:45.** 6.8 km, moderate effort (55-min target).\n**Wear/carry:** layered base + outer top, headlight or reflective vest (likely pre-dawn), standard running shoes.\n**Why today:** Open grassland plays to the cloudy December sky, and it's a fresh route after last week's Lakeview Promenade.\n**If it doesn't suit you:** Windmill Plains or Twin Bridges Loop.\n\nYou'll clear the 54-min loop with 20 min to spare for cool-down inside the 06:30–07:45 window. Go enjoy the open prairie!"
+      }
+    ]
+  },
+  "token_usage": {
+    "total_tokens": 18554,
+    "prompt_tokens": 11849,
+    "cached_prompt_tokens": 4541,
+    "completion_tokens": 6705,
+    "reasoning_tokens": 0,
+    "cache_creation_tokens": 0,
+    "successful_requests": 6
+  }
+}

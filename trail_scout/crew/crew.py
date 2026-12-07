@@ -5,15 +5,21 @@
   selection_task   (judgment model, Score trails tool) -> TrailPick, checked by a guardrail
   brief_task       (writer model)   -> markdown brief
 
+The models come from factories, so the same crew runs on the hosted models, a
+local Qwen or a replay cassette (see llms.py and trail_scout/cassettes.py).
+
 The Flow builds the crew with today's candidates, then calls kickoff() with
 the precomputed facts as inputs (see trail_scout/flow.py).
 
 Usage:
-    crew = TrailScoutCrew(trails=state.trails, load=state.load, window_minutes=90, verbose=True)
+    crew = TrailScoutCrew(trails=state.trails, load=state.load, window_minutes=90, verbose=True,
+                          judgment=qwen_llm, writer=qwen_llm)
     result = crew.crew().kickoff(inputs={...})
 """
 
 from __future__ import annotations
+
+from typing import Any, Callable
 
 from crewai import Agent, Crew, Process, Task
 from crewai.agents.agent_builder.base_agent import BaseAgent
@@ -39,31 +45,35 @@ class TrailScoutCrew:
     load: TrainingLoad | None = None
     window_minutes: int = 0
     verbose: bool = True
+    judgment: Callable[[], Any]
+    writer: Callable[[], Any]
 
     def __init__(self, *, trails: list[Trail] | None = None, load: TrainingLoad | None = None,
-                 window_minutes: int = 0, verbose: bool = True) -> None:
+                 window_minutes: int = 0, verbose: bool = True,
+                 judgment: Callable[[], Any] | None = None, writer: Callable[[], Any] | None = None) -> None:
         # Set before @CrewBase builds the agents, which happens right after __init__.
         self.trails, self.load, self.window_minutes, self.verbose = trails or [], load, window_minutes, verbose
+        self.judgment, self.writer = judgment or judgment_llm, writer or writer_llm
 
     @agent
     def coach(self) -> Agent:
-        return Agent(config=self.agents_config["coach"], llm=judgment_llm(),
+        return Agent(config=self.agents_config["coach"], llm=self.judgment(),
                      allow_delegation=False, max_iter=4, verbose=self.verbose)
 
     @agent
     def conditions_analyst(self) -> Agent:
-        return Agent(config=self.agents_config["conditions_analyst"], llm=judgment_llm(),
+        return Agent(config=self.agents_config["conditions_analyst"], llm=self.judgment(),
                      allow_delegation=False, max_iter=4, verbose=self.verbose)
 
     @agent
     def trail_selector(self) -> Agent:
         tool = ScoreTrailsTool(trails=self.trails, load=self.load, max_minutes=self.window_minutes)
-        return Agent(config=self.agents_config["trail_selector"], llm=judgment_llm(), tools=[tool],
+        return Agent(config=self.agents_config["trail_selector"], llm=self.judgment(), tools=[tool],
                      allow_delegation=False, max_iter=6, verbose=self.verbose)
 
     @agent
     def brief_writer(self) -> Agent:
-        return Agent(config=self.agents_config["brief_writer"], llm=writer_llm(),
+        return Agent(config=self.agents_config["brief_writer"], llm=self.writer(),
                      allow_delegation=False, max_iter=3, verbose=self.verbose)
 
     @task

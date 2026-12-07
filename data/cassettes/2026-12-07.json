@@ -1,0 +1,80 @@
+{
+  "day": "2026-12-07",
+  "title": "Monday: cloudy, 105 free minutes",
+  "recorder": "local Qwen (qwen3.8:27b via Ollama)",
+  "recorded_at": "2026-12-07T01:35:04+00:00",
+  "data": "demo calendar, demo weather, demo trails, synthetic run history",
+  "pick": "Prairie Wind Path",
+  "native_tools": {
+    "Running Coach": true,
+    "Trail Conditions Analyst": true,
+    "Trail Selector": true,
+    "Morning Brief Writer": true
+  },
+  "calls": {
+    "Running Coach": [
+      {
+        "request": "46592db210fdf5d6",
+        "type": "model",
+        "json": "{\"effort\":\"moderate\",\"target_minutes\":55,\"rationale\":\"Yesterday's easy 40-min run (12-06) provides adequate recovery, and at 6 days since the last long (12-01, 95 min) the weekly long-run cadence isn't quite due yet; a 7-day load of 30.6 km / 230 min over 4 runs supports a moderate 55-min effort matching the 12-05 Aspen Grove Amble without stacking two consecutive hard/long days.\"}"
+      }
+    ],
+    "Trail Conditions Analyst": [
+      {
+        "request": "6bce0d23b8d0a8c8",
+        "type": "model",
+        "json": "{\"preference\":\"any\",\"avoid_unpaved\":false,\"start_after\":null,\"hazards\":[\"Darkness: the 06:30 start in early December is very likely before sunrise; exact sunrise time was not provided in the data, so treat the first portion of the window as low-light or dark.\",\"Cold exposure: no temperature figure was supplied for the window; December mornings can be significantly colder than summer, so the actual feel may be well below what the 'Cloudy' label implies.\",\"Air quality: no AQI or pollutant data was provided; cannot confirm or rule out poor air quality.\"],\"gear\":[\"Headlamp or bright flashlight (window opens in darkness in December)\",\"Reflective vest or high-visibility running top for low-light visibility\",\"Layered clothing (base layer + jacket) given December conditions; temperature not specified so err on the cold side\",\"Standard running shoes; no special traction needed absent rain data\",\"Small water bottle or energy gel if running 55 min in cold (dry air can dehydrate)\"],\"rationale\":\"Cloudy skies in early December produce a mild, glare-free environment with no heat or UV concern, so neither shade nor an exposed ridge is particularly advantageous—any well-maintained trail works. No rain is reported (condition is simply 'Cloudy'), so there is no basis to flag mud on dirt paths; however, no explicit recent-rain figure was given, so a quick check of the last 24 h of precipitation before heading out is prudent. The 06:30 opening almost certainly falls before sunrise in December (the exact sunrise time was not in the data), making the first 20-40 minutes a low-light run; a headlamp and reflective gear are essential. No temperature, wind, or air-quality values were supplied, so I have not adjusted for those; the runner should check the local forecast for a numeric temperature and AQI before leaving. Overall the conditions are benign for a moderate 55-minute effort—cloudy, no rain, no heat—so the main practical concerns are visibility in the dark and dressing for potential cold.\"}"
+      }
+    ],
+    "Trail Selector": [
+      {
+        "request": "550681d2ca43cb7a",
+        "type": "tool_calls",
+        "calls": [
+          {
+            "id": "call_ky69ppez",
+            "name": "score_trails",
+            "arguments": "{\"target_minutes\":55,\"preference\":\"any\",\"effort\":\"moderate\",\"exclude_ids\":[]}"
+          }
+        ]
+      },
+      {
+        "request": "afd0f1f17b454638",
+        "type": "tool_calls",
+        "calls": [
+          {
+            "id": "call_j4da9cxc",
+            "name": "score_trails",
+            "arguments": "{\"target_minutes\":55,\"preference\":\"any\",\"effort\":\"moderate\",\"exclude_ids\":[]}"
+          }
+        ]
+      },
+      {
+        "request": "6965698d6797bd86",
+        "type": "text",
+        "text": "{\"trail_id\": \"demo:prairie-wind-path\", \"trail_name\": \"Prairie Wind Path\", \"est_minutes\": 54, \"alternatives\": [\"demo:windmill-plains\", \"demo:cedar-hollow-trail\"], \"reasons\": [\"Top-ranked (score 0.993) and its 54-minute estimate is the closest match to the coach's 55-minute moderate target.\", \"Open grassland is a nice change of scenery from the forest-based Aspen Grove Amble run on 12-05, adding variety rather than repeating a familiar shaded route.\", \"The analyst rated conditions benign (cloudy, no rain, no heat) with no unpaved-avoidance flag, so an exposed grassland path works well for a moderate effort.']}"
+      },
+      {
+        "request": "bda7a35da2df4a72",
+        "type": "model",
+        "json": "{\"trail_id\":\"demo:prairie-wind-path\",\"trail_name\":\"Prairie Wind Path\",\"est_minutes\":54,\"alternatives\":[\"demo:windmill-plains\",\"demo:cedar-hollow-trail\"],\"reasons\":[\"Highest tool score (0.993) and closest to the 55-minute moderate target at 54 min; open-grassland surface is the most visible of the candidates during the pre-sunrise 06:30 start the analyst flagged as a low-light hazard.\",\"Exposed, open profile avoids the near-darkness of shaded canyons and forests that would compound the December darkness concern; no recent rain reported so the grassland surface stays dry and safe.\",\"Distinct from any recently logged route, delivering the variety the task requires; the two alternatives (open farmland and shaded forest) cover different terrain types if conditions shift.\"]}"
+      }
+    ],
+    "Morning Brief Writer": [
+      {
+        "request": "ca4b2d19f1c912fb",
+        "type": "text",
+        "text": "**Monday 2026-12-07 — Prairie Wind Path (54 min, moderate)**\n\n🕕 **Window:** 06:30 start → 07:24 be back (within 06:30–08:15)\n\n🧥 **Wear & carry:** Headlamp, reflective vest or hi-vis top, base layer + jacket, running shoes, small water bottle or gel.\n\n🔀 **Alternatives:** Windmill Plains / Cedar Hollow Trail\n\n💡 **Why today:** Open grassland keeps you visible in the pre-sunrise dark, and 54 min nails the 55-min moderate target without stacking a second hard day after yesterday's easy 40-min run."
+      }
+    ]
+  },
+  "token_usage": {
+    "total_tokens": 23110,
+    "prompt_tokens": 16091,
+    "cached_prompt_tokens": 4700,
+    "completion_tokens": 7019,
+    "reasoning_tokens": 0,
+    "cache_creation_tokens": 0,
+    "successful_requests": 7
+  }
+}

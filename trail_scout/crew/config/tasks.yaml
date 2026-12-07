@@ -50,7 +50,7 @@ selection_task:
 
 brief_task:
   description: >
-    Write the morning brief for {day} near {location}. Use the coach's plan,
+    Write the morning brief for {weekday} {day} near {location}. Use the coach's plan,
     the conditions report and the trail pick from the earlier tasks. The free
     window is {window_start}-{window_end}.
 
@@ -58,6 +58,6 @@ brief_task:
     analyst's start_after) and be back, what to wear or carry, the
     alternatives, and one line on why this trail today.
   expected_output: >
-    Markdown, at most 10 lines, no code fences. Keep every number exactly as
-    given by the earlier tasks.
+    Markdown, at most 10 lines, no code fences. Keep the date, weekday and
+    every number exactly as given above and by the earlier tasks.
   agent: brief_writer

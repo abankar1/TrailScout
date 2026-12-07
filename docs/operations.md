@@ -5,7 +5,7 @@ description: Installing Trail-Scout, every CLI option, logging runs, configurati
 resource: main.py
 tags: [cli, setup, testing, ci]
 status: active
-timestamp: "2026-12-05T00:00:00Z"
+timestamp: "2026-12-06T00:00:00Z"
 ---
 
 # Running and Operating Trail-Scout
@@ -19,21 +19,31 @@ python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 ```
 
-`requirements.txt` pins `crewai[anthropic]==1.15.44` (which brings `anthropic~=0.73.0`) and `httpx`; `requirements-dev.txt` adds `pytest`.
+Or let `run.sh` do it: it creates `.venv` with the newest Python from 3.10 to 3.13 and reinstalls whenever a requirements file changes.
+
+- **With no arguments** it asks what to do: plan a run, open the web UI, log a run, record the cassettes, or run the tests. For a plan it asks who should plan it, then the recorded day for replay, or the place, radius and day for the others. It offers to save a new location (and a pasted API key, which is off by default) to the gitignored `.env`, and prints the equivalent command before running it.
+- **With arguments** it passes them to `main.py` (`./run.sh --llm rules --offline`, `./run.sh log ...`, `./run.sh ui`). `./run.sh record` runs `scripts/record_cassettes.py`, and `./run.sh test` runs the test suite.
+
+`requirements.txt` pins `crewai[anthropic]==1.15.44` (which brings `anthropic~=0.73.0`), plus `httpx`, `fastapi` and `uvicorn`; `requirements-dev.txt` adds `pytest`. For the local model, install [Ollama](https://ollama.com) and `ollama pull qwen3.8:27b`.
 
 ## Plan a run
 
 ```bash
-python main.py                          # today; the crew if a key is set, else the rules
-python main.py --near "Boulder, CO"     # live data near a place
-python main.py --date 2026-12-05        # another day
+python main.py                          # replay the first recorded demo day (the default)
+python main.py --date 2026-12-13        # replay another recorded day
+python main.py --llm qwen               # today, the crew on local Qwen
+python main.py --llm hosted             # today, the crew on the hosted models
+python main.py --llm rules              # today, the free rules path (same as --no-llm)
+python main.py --llm qwen --near "Boulder, CO"   # live data near a place
 python main.py --radius-km 10           # wider trail search (default 6)
-python main.py --offline                # demo weather and trails, no network
-python main.py --no-llm                 # force the free rules path
-python main.py --quiet                  # the answer only
+python main.py --llm rules --offline    # demo weather and trails, no network
+python main.py --quiet                  # the answer only, no trace or decision tree
 python main.py --show-agents            # CrewAI's live agent log and Flow panels
-WEATHER=Cloudy python main.py --offline # override the demo weather
+WEATHER=Cloudy python main.py --llm rules --offline   # override the demo weather
+python main.py ui                       # the web UI on http://127.0.0.1:8000
 ```
+
+`--llm` chooses who plans; [models-and-replay.md](models-and-replay.md) compares the four. Replay covers recorded demo days only: it refuses `--near` and unrecorded dates, and says which days exist. A Qwen or hosted plan stops with a clear message when Ollama isn't running or no key is set. The report ends with the decision tree described in [web-ui.md](web-ui.md).
 
 ## Log a run
 
@@ -50,7 +60,9 @@ Set in `.env` (see `.env.example`) or the environment:
 
 | Variable | Purpose |
 |---|---|
-| `ANTHROPIC_API_KEY` | Turns on the crew |
+| `ANTHROPIC_API_KEY` | Needed for `--llm hosted` |
+| `TRAIL_SCOUT_QWEN_MODEL`, `OLLAMA_HOST`, `TRAIL_SCOUT_QWEN_CONTEXT` | Local model name, Ollama address and context size for `--llm qwen` |
+| `TRAIL_SCOUT_CASSETTES` | Move the replay cassettes |
 | `TRAIL_SCOUT_LOCATION` | Place name or `lat,lon`; `--near` overrides it |
 | `TRAIL_SCOUT_RADIUS_KM` | Trail search radius (default 6) |
 | `TRAIL_SCOUT_MODEL`, `TRAIL_SCOUT_WRITER_MODEL` | Crew model overrides |
@@ -66,11 +78,13 @@ python -m pytest -q
 
 The suite makes no network calls and needs no key. `tests/conftest.py` answers every HTTP request from `tests/fixtures/`, responses recorded at a public demo location (Boulder, CO) by `scripts/capture_fixtures.py`; elevation answers are synthetic. Re-record only at a public place, never your home, since the fixtures are committed. The tests cover scoring, the window rule, the calendar, the run log, every provider, the trail cache and Overpass retries, the guardrail, crew construction, and each Flow route including the crew-failure fallback.
 
-`scripts/smoke_test_models.py` is the one check that calls the models; see [crew.md](crew.md).
+The tests also replay every cassette through the real crew, check the decision tree, and call the web API with FastAPI's test client.
+
+`scripts/smoke_test_models.py` checks the hosted models; see [crew.md](crew.md). `scripts/record_cassettes.py` re-records the replay cassettes with local Qwen; see [models-and-replay.md](models-and-replay.md).
 
 ## Daily workflow
 
-`.github/workflows/daily-suggestion.yml` runs at 05:30 UTC and on manual dispatch, on Python 3.12: it installs the dev requirements, runs the tests, then plans with `--offline` and writes the plan to the job summary. An `ANTHROPIC_API_KEY` repo secret makes it use the crew. Why it stays offline is explained in [privacy.md](privacy.md).
+`.github/workflows/daily-suggestion.yml` runs at 05:30 UTC and on manual dispatch, on Python 3.12: it installs the dev requirements, runs the tests, then plans with `--offline` and writes the plan to the job summary. It plans today's demo day with `--llm rules`, or `--llm hosted` when an `ANTHROPIC_API_KEY` repo secret is set. Why it stays offline is explained in [privacy.md](privacy.md).
 
 GitHub turns off scheduled workflows after 60 days without a push. To turn it back on:
 
@@ -88,6 +102,8 @@ python scripts/generate_data.py   # rewrites data/trails.csv and data/schedule.j
 
 - [Architecture](architecture.md)
 - [The Crew](crew.md)
+- [Model Backends and Replay Cassettes](models-and-replay.md)
+- [Web UI and Decision Tree](web-ui.md)
 - [Data Sources](data-sources.md)
 - [Privacy](privacy.md)
 - [Documentation Index](index.md)
