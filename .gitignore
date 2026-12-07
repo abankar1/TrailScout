@@ -8,3 +8,6 @@ __pycache__/
 data/cache/
 data/run_log.csv
 data/trail_prefs.csv
+
+# macOS Finder metadata
+.DS_Store

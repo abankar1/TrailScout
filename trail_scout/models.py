@@ -126,7 +126,8 @@ class ScoutState(FlowState):
     near: str | None = None
     radius_km: float = 6.0
     offline: bool = False
-    use_llm: bool = False
+    backend: str = "rules"            # replay | qwen | hosted | rules (see crew/llms.py)
+    record: bool = False              # record the crew's model calls into a cassette
     verbose: bool = True
     location_label: str = "demo data"
     window: Window | None = None
@@ -143,3 +144,4 @@ class ScoutState(FlowState):
     trace: list[str] = []
     notes: list[str] = []
     token_usage: dict | None = None
+    model_label: str = ""

@@ -31,8 +31,11 @@ jobs:
         # summaries are public too, and a plan built from live data lists trails
         # near your home. Only drop --offline (and add a TRAIL_SCOUT_LOCATION
         # secret) if the repo is private or the brief is delivered privately.
+        # It plans today's demo day: the rules, or the crew on the hosted models when the
+        # secret is set. (The CLI's default, replay, would repeat a recorded day.)
         run: |
-          python main.py --offline | tee suggestion.txt
+          if [ -n "$ANTHROPIC_API_KEY" ]; then llm=hosted; else llm=rules; fi
+          python main.py --llm "$llm" --offline | tee suggestion.txt
           {
             echo '## Morning trail suggestion (demo data)'
             echo '```'

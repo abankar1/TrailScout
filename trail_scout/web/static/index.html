@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trail-Scout</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #23231f; --muted: #6b6a63; --line: #dddbd2;
+    --accent: #0f6e56; --accent-bg: #e1f5ee; --alt: #534ab7; --alt-bg: #eeedfe;
+    --warn: #993c1d; --warn-bg: #faece7; --dim: #9b9a92;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1b19; --card: #262624; --ink: #ecebe4; --muted: #a8a79f; --line: #3b3a36;
+      --accent: #5dcaa5; --accent-bg: #10392f; --alt: #afa9ec; --alt-bg: #2c2858;
+      --warn: #f0997b; --warn-bg: #4a1b0c; --dim: #6f6e68; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.5; }
+  header { padding: 18px 28px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 14px; }
+  header h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  header span { color: var(--muted); font-size: 14px; }
+  main { display: grid; grid-template-columns: 340px 1fr; gap: 24px; padding: 24px 28px; max-width: 1280px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--ink); font: inherit; }
+  .planners { display: grid; gap: 8px; }
+  .planner { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 11px; cursor: pointer; margin: 0; color: var(--ink); font-size: 14px; }
+  .planner input { width: auto; margin-top: 4px; }
+  .planner small { display: block; color: var(--muted); font-size: 12px; }
+  .planner.off { opacity: .55; cursor: not-allowed; }
+  .planner:has(input:checked) { border-color: var(--accent); background: var(--accent-bg); }
+  button { margin-top: 16px; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: var(--accent);
+    color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .error { color: var(--warn); font-size: 13px; margin-top: 8px; min-height: 1em; }
+  .hidden { display: none; }
+  .pick-name { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .chip { font-size: 12px; padding: 2px 9px; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .brief h3 { font-size: 14px; margin: 14px 0 4px; }
+  .brief p, .brief ul { margin: 6px 0; }
+  .note { font-size: 13px; color: var(--muted); margin: 4px 0; }
+  pre { white-space: pre-wrap; font-size: 12.5px; background: var(--bg); padding: 12px; border-radius: 8px; overflow-x: auto; }
+  details summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent;
+    border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Decision tree */
+  .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+  .tree ul { margin-left: 18px; padding-left: 16px; border-left: 1.5px solid var(--line); }
+  .tree li { position: relative; padding: 6px 0 0; }
+  .tree ul > li::before { content: ""; position: absolute; left: -16px; top: 24px; width: 14px; border-top: 1.5px solid var(--line); }
+  .node { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--card); max-width: 720px; }
+  .node .q { font-size: 12px; color: var(--muted); }
+  .node .a { font-weight: 600; }
+  .node .by { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 0 7px; margin-left: 6px; font-weight: 400; }
+  .node .d { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .node .d.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+  .node .more { font-size: 12px; color: var(--accent); cursor: pointer; background: none; border: 0; padding: 0; margin: 2px 0 0; width: auto; font-weight: 400; }
+  .node.pick { border-color: var(--accent); background: var(--accent-bg); }
+  .node.pick .a::before { content: "✔ "; color: var(--accent); }
+  .node.alternative { border-color: var(--alt); background: var(--alt-bg); }
+  .node.alternative .a::before { content: "○ "; color: var(--alt); }
+  .node.rejected { opacity: .7; }
+  .node.rejected .a::before { content: "✗ "; color: var(--dim); }
+  .node.dead_end { border-color: var(--warn); background: var(--warn-bg); }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<header><h1>Trail-Scout</h1><span>Morning trail-run planner: four agents, or the rules</span></header>
+<main>
+  <section>
+    <form id="plan-form" class="card" novalidate>
+      <h2>Plan a run</h2>
+      <div class="planners" id="planners"><span class="muted">Loading…</span></div>
+
+      <div id="replay-fields">
+        <label for="scenario">Recorded demo day</label>
+        <select id="scenario"></select>
+        <p class="muted" id="scenario-note"></p>
+      </div>
+
+      <div id="live-fields" class="hidden">
+        <label for="day">Day</label>
+        <input id="day" type="date">
+        <label for="near">Where? (place or lat,lon; blank for demo data)</label>
+        <input id="near" type="text" placeholder="e.g. Boulder, CO" autocomplete="off">
+        <label for="radius">Trail search radius (km)</label>
+        <input id="radius" type="number" min="1" max="50" step="1" value="6">
+      </div>
+
+      <button id="plan-btn" type="submit">Plan my run</button>
+      <div class="error" id="plan-error" role="alert"></div>
+    </form>
+
+    <details class="card">
+      <summary>Log a run you did</summary>
+      <form id="log-form" novalidate>
+        <label for="log-trail">Trail (name or id)</label>
+        <input id="log-trail" type="text" required>
+        <label for="log-minutes">Minutes</label>
+        <input id="log-minutes" type="number" min="1" required>
+        <label for="log-effort">Effort</label>
+        <select id="log-effort"><option>easy</option><option>moderate</option><option>long</option><option>hard</option></select>
+        <label for="log-km">Distance in km (blank to estimate)</label>
+        <input id="log-km" type="number" min="0" step="0.1">
+        <label for="log-day">Day</label>
+        <input id="log-day" type="date">
+        <label for="log-notes">Notes</label>
+        <input id="log-notes" type="text">
+        <button type="submit">Save run</button>
+        <div class="error" id="log-error" role="alert"></div>
+        <p class="muted" id="log-ok"></p>
+      </form>
+    </details>
+  </section>
+
+  <section id="results">
+    <div class="card muted" id="placeholder">Choose a planner and press “Plan my run”. Replay is instant; a local model takes a few minutes.</div>
+    <div id="output" class="hidden">
+      <div class="card" id="pick-card"></div>
+      <div class="card">
+        <h2>Decision tree</h2>
+        <div class="legend"><span>✔ pick</span><span>○ alternative</span><span>✗ not chosen</span></div>
+        <ul class="tree" id="tree"></ul>
+      </div>
+      <div class="card" id="brief-card"><h2>Brief</h2><div class="brief" id="brief"></div></div>
+      <details class="card"><summary>Full trace</summary><pre id="report"></pre></details>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+let opts = null;
+
+function planner() { return document.querySelector('input[name="planner"]:checked')?.value; }
+
+function showFields() {
+  const replay = planner() === "replay";
+  $("replay-fields").classList.toggle("hidden", !replay);
+  $("live-fields").classList.toggle("hidden", replay);
+}
+
+function scenarioNote() {
+  const s = opts.scenarios.find((x) => x.day === $("scenario").value);
+  $("scenario-note").textContent = s ? `Recorded with ${s.recorder}.` : "";
+}
+
+async function loadOptions() {
+  opts = await (await fetch("/api/options")).json();
+  $("planners").innerHTML = opts.backends.map((b) => `
+    <label class="planner ${b.available ? "" : "off"}">
+      <input type="radio" name="planner" value="${b.id}" ${b.available ? "" : "disabled"} ${b.id === opts.default && b.available ? "checked" : ""}>
+      <span>${esc(b.label)}${b.id === opts.default ? " (default)" : ""}<small>${esc(b.why)}</small></span>
+    </label>`).join("");
+  if (!planner()) document.querySelector('input[name="planner"]:not(:disabled)').checked = true;
+  document.querySelectorAll('input[name="planner"]').forEach((r) => r.addEventListener("change", showFields));
+  $("scenario").innerHTML = opts.scenarios.map((s) => `<option value="${s.day}">${s.day} · ${esc(s.title)}</option>`).join("");
+  $("scenario").addEventListener("change", scenarioNote);
+  scenarioNote();
+  $("day").value = opts.today;
+  $("log-day").value = opts.today;
+  $("radius").value = opts.radius_km;
+  if (opts.has_location) $("near").placeholder = "blank for your saved location";
+  showFields();
+}
+
+function miniMarkdown(text) {
+  const out = [];
+  let list = false;
+  for (const raw of String(text || "").split("\n")) {
+    const line = esc(raw.trim()).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`(.+?)`/g, "<code>$1</code>");
+    const item = line.match(/^[-*] (.*)/);
+    if (item) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${item[1]}</li>`); continue; }
+    if (list) { out.push("</ul>"); list = false; }
+    const head = line.match(/^#{1,6} (.*)/);
+    if (head) out.push(`<h3>${head[1]}</h3>`);
+    else if (line) out.push(`<p>${line}</p>`);
+  }
+  if (list) out.push("</ul>");
+  return out.join("");
+}
+
+function treeHtml(node) {
+  const by = node.by ? `<span class="by">${esc(node.by)}</span>` : "";
+  const long = (node.detail || "").length > 240;
+  const detail = node.detail
+    ? `<div class="d${long ? " clamp" : ""}">${esc(node.detail)}</div>${long ? '<button type="button" class="more">Show more</button>' : ""}`
+    : "";
+  const kids = node.children.length ? `<ul>${node.children.map(treeHtml).join("")}</ul>` : "";
+  const candidate = ["pick", "alternative", "rejected"].includes(node.status);
+  const body = candidate  // a ranked trail: its name first, then rank and score
+    ? `<div class="a">${esc(node.question)}</div><div class="q">${esc(node.answer)}</div>`
+    : `<div class="q">${esc(node.question)}</div><div class="a">${esc(node.answer)}${by}</div>`;
+  return `<li><div class="node ${node.status}">${body}${detail}</div>${kids}</li>`;
+}
+
+function trailChips(t) {
+  const bits = [`${t.length_km} km`, t.difficulty, t.surroundings, `~${t.est_minutes} min`];
+  if (t.shape) bits.push(t.shape);
+  if (t.distance_km != null) bits.push(`${t.distance_km} km away`);
+  return bits.map((b) => `<span class="chip">${esc(b)}</span>`).join("");
+}
+
+function render(r) {
+  const w = r.window;
+  const head = `<p class="muted">${esc(r.day)} · ${esc(r.location_label)} · planned by ${esc(r.planner)}</p>`;
+  if (!r.pick) {
+    $("pick-card").innerHTML = `${head}<p class="pick-name">No trail fits</p>
+      <p>Only ${w.minutes} free minutes (${w.start}-${w.end}). Consider a short run from home.</p>`;
+  } else {
+    const alts = r.alternatives.map((a) => `<li>${esc(a.name)} <span class="muted">(${a.length_km} km, ~${a.est_minutes} min)</span></li>`).join("");
+    $("pick-card").innerHTML = `${head}<p class="pick-name">${esc(r.pick.name)}</p>
+      <div class="chips">${trailChips(r.pick)}</div>
+      <p>Free ${w.start}-${w.end} (${w.minutes} min). Effort <strong>${esc(r.target.effort)}</strong>, about ${r.target.target_minutes} min.</p>
+      ${alts ? `<p class="muted">Alternatives:</p><ul>${alts}</ul>` : ""}
+      ${r.notes.map((n) => `<p class="note">Note: ${esc(n)}</p>`).join("")}`;
+  }
+  $("tree").innerHTML = r.tree ? treeHtml(r.tree) : "";
+  $("tree").querySelectorAll(".more").forEach((btn) => btn.addEventListener("click", () => {
+    const text = btn.previousElementSibling;
+    const open = text.classList.toggle("clamp") === false;
+    btn.textContent = open ? "Show less" : "Show more";
+  }));
+  $("brief-card").classList.toggle("hidden", !r.brief);
+  $("brief").innerHTML = miniMarkdown(r.brief);
+  $("report").textContent = r.report;
+  $("placeholder").classList.add("hidden");
+  $("output").classList.remove("hidden");
+}
+
+$("plan-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("plan-error").textContent = "";
+  const backend = planner();
+  const body = {backend};
+  if (backend === "replay") {
+    if (!$("scenario").value) { $("plan-error").textContent = "No recorded day to replay."; return; }
+    body.day = $("scenario").value;
+  } else {
+    if (!$("day").value) { $("plan-error").textContent = "Pick a day first."; return; }
+    const radius = Number($("radius").value);
+    if (!(radius > 0 && radius <= 50)) { $("plan-error").textContent = "Radius must be between 1 and 50 km."; return; }
+    body.day = $("day").value;
+    body.radius_km = radius;
+    const near = $("near").value.trim();
+    if (near) body.near = near;
+    else if (!opts.has_location) body.offline = true;
+  }
+  const btn = $("plan-btn");
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner"></span>${backend === "replay" || backend === "rules" ? "Planning…" : "The agents are working (a few minutes)…"}`;
+  try {
+    const res = await fetch("/api/plan", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const data = await res.json();
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The request was rejected.");
+    render(data);
+  } catch (err) {
+    $("plan-error").textContent = err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Plan my run";
+  }
+});
+
+["log-trail", "log-minutes", "log-km"].forEach((id) => $(id).addEventListener("input", () => { $("log-error").textContent = ""; }));
+["day", "radius", "near"].forEach((id) => $(id).addEventListener("input", () => { $("plan-error").textContent = ""; }));
+
+$("log-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("log-error").textContent = ""; $("log-ok").textContent = "";
+  const trail = $("log-trail").value.trim();
+  const minutes = Number($("log-minutes").value);
+  const kmText = $("log-km").value.trim();
+  if (!trail) { $("log-error").textContent = "Enter the trail's name."; return; }
+  if (!Number.isInteger(minutes) || minutes < 1) { $("log-error").textContent = "Enter whole minutes, like 52."; return; }
+  if (kmText && !(Number(kmText) >= 0)) { $("log-error").textContent = "Distance must be a number of km."; return; }
+  const body = {trail, minutes, effort: $("log-effort").value, notes: $("log-notes").value.trim()};
+  if (kmText) body.km = Number(kmText);
+  if ($("log-day").value) body.day = $("log-day").value;
+  const res = await fetch("/api/log", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = await res.json();
+  if (!res.ok) { $("log-error").textContent = "Could not save the run."; return; }
+  $("log-ok").textContent = data.message + (data.known_trail ? "" : " (stored as a custom trail)");
+});
+
+loadOptions().catch(() => { $("planners").textContent = "Could not reach the Trail-Scout server."; });
+</script>
+</body>
+</html>

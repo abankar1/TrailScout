@@ -69,10 +69,20 @@ def _trail_line(s: ScoutState, trail_id: str) -> str:
             f"{', ' + t.surface if t.surface and t.source == 'osm' else ''}{extra} (~{scoring.estimate_minutes(t)} min)")
 
 
+def planner_label(s: ScoutState) -> str:
+    """Who made the plan, in words: the crew and its models, or the rules."""
+    if s.path == "crew":
+        return f"the crew, from {s.model_label}" if s.backend == "replay" else f"the crew on {s.model_label}"
+    if s.path == "no_fit":
+        return "nobody: no trail fits the window"
+    return "the rules"
+
+
 def format_report(s: ScoutState, verbose: bool = True) -> str:
     lines = [f"Trail-Scout: morning run plan for {s.day} ({s.location_label})", RULE]
     if verbose:
         w, load = s.window, s.load
+        lines.append(f"Planned by {planner_label(s)}.")
         lines.append("How this suggestion was made:")
         lines.append(f"Step 1/5  Calendar: {len(w.events)} morning event(s) before 12:00.")
         lines += [f"          - {e['start']}-{e['end']}  {e['title']}" for e in w.events]

@@ -5,7 +5,7 @@ description: Trail-Scout's four CrewAI agents, their tasks, models and outputs, 
 resource: trail_scout/crew/crew.py
 tags: [crewai, agents, guardrails, models]
 status: active
-timestamp: "2026-12-05T00:00:00Z"
+timestamp: "2026-12-06T00:00:00Z"
 ---
 
 # The Crew
@@ -14,7 +14,9 @@ timestamp: "2026-12-05T00:00:00Z"
 
 ## Agents and tasks
 
-| Agent | Model | Task | Output |
+The models come from the backend chosen with `--llm` (see [models-and-replay.md](models-and-replay.md)). On the hosted backend the judgment agents use `claude-opus-5-5` and the writer uses `claude-haiku-5-5`. On local Qwen all four use `qwen3.8:27b`. In replay mode their recorded answers play back.
+
+| Agent | Hosted model | Task | Output |
 |---|---|---|---|
 | Running Coach | `claude-opus-5-5` | Pick today's effort (rest, easy, moderate or long) and a target time within the window, from the training load | `SessionTarget` |
 | Trail Conditions Analyst | `claude-opus-5-5` | Read the window's forecast, air quality, recent rain and sunrise: shade or open, avoid unpaved or not, earliest start, hazards, gear | `ConditionsReport` |
@@ -39,7 +41,7 @@ A failure goes back to the agent as an error, with up to 2 retries. After that t
 
 ## Model settings on CrewAI 1.15
 
-Set in `trail_scout/crew/llms.py`:
+Set in `trail_scout/crew/llms.py`. `TrailScoutCrew` takes two model factories, judgment and writer, so the Flow can hand it hosted, Qwen or cassette models. For the hosted models:
 
 - **No `temperature` or `top_p`.** The newest models reject sampling parameters.
 - **No thinking setting.** CrewAI 1.15 accepts only `enabled` or `disabled`, and Opus 5.5 rejects both. Left unset, the model uses its adaptive thinking.
@@ -54,10 +56,13 @@ Set in `trail_scout/crew/llms.py`:
 - A guardrail function must not carry string annotations: CrewAI validates its return annotation, and `from __future__ import annotations` breaks that check.
 - During a guardrail, the task's `pydantic` output isn't filled in yet, so the guardrail parses the raw text itself.
 - A Flow listener can't have the same name as the router label it listens to.
+- Agent roles written as folded YAML end in a newline; the cassette code strips it before using the role as a key.
+- CrewAI assumes an 8,192-token window for models its catalog doesn't know, such as local Ollama models. Pass `context_window_size`.
 
 ## Related
 
 - [Architecture](architecture.md)
 - [Scoring](scoring.md)
+- [Model Backends and Replay Cassettes](models-and-replay.md)
 - [Running and Operating Trail-Scout](operations.md)
 - [Documentation Index](index.md)
