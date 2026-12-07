@@ -135,6 +135,7 @@ class ScoutState(FlowState):
     load: TrainingLoad | None = None
     trails: list[Trail] = []
     trails_source: str = ""
+    no_trails: str | None = None      # why there are no real trails for a real place (no demo stand-ins)
     shortlist: list[dict] = []
     target: SessionTarget | None = None
     conditions: ConditionsReport | None = None

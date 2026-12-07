@@ -13,6 +13,9 @@ timestamp: "2026-12-06T00:00:00Z"
 
 - Added `run.sh`, a one-command way to set up and run the app; with no arguments it asks what to do.
 - The crew can run on a local Qwen (`qwen3.8:27b` through Ollama) as well as the hosted models, chosen with `--llm`.
+- Real places get real trails or none. With nothing mapped nearby, the search widens from 6 km to 15 km and then 30 km. If there's still nothing, or OpenStreetMap can't be reached, the plan says so instead of showing fictional demo trails. A "no trails here" result is cached for a day, not a week.
+- Replay days can be listed (`--list-replays`), and a replay in a terminal asks which recorded day to use.
+- The web UI's Where field lists places as you type (Open-Meteo geocoding), plus your saved location and demo data, and refuses a place it can't find.
 - Ollama runs only when needed: a Qwen plan or recording starts `ollama serve` if nothing is running and stops it on exit, in the CLI, the web UI, the recording script and `run.sh`. A server you started yourself is left alone.
 - Added replay cassettes: crew runs on four demo days recorded with local Qwen, replayed with no model. Replay is now the default planner.
 - Added a local web UI (FastAPI and one HTML page) and a decision tree after every pick, in the UI and the terminal.

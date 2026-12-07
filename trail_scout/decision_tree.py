@@ -46,6 +46,11 @@ def build_tree(s: ScoutState, shown: int = 8) -> dict:
     root = _node("Free time this morning?", f"{w.start}-{w.end}, {w.minutes} min",
                  by="calendar", detail=f"{_sentence(w.constraint)} Morning events: {events}.")
 
+    if s.no_trails:
+        root["children"].append(_node("Which trails are nearby?", "none", by="trail data",
+                                      detail=_sentence(s.no_trails),
+                                      status="dead_end"))
+        return root
     if s.path == "no_fit" or s.pick is None:
         root["children"].append(_node("Which trails fit?", "none", by="trail data",
                                       detail=f"No trail fits {w.minutes} min. Suggest a short run from home.",

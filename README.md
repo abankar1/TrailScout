@@ -1,18 +1,23 @@
 ---
 type: Project
 title: Trail-Scout
-description: A multi-agent app that plans your morning trail run from your calendar, the local weather, real trails near you and your recent training.
+description: Morning trail-run planner. A CrewAI crew of four agents picks a nearby trail from real weather and OpenStreetMap trails, then shows its decision tree. Runs on local Qwen through Ollama, hosted models, replay cassettes or plain rules, from a CLI or a web UI.
 resource: https://github.com/abankar1/Trail-Scout
-tags: [crewai, multi-agent, running, open-meteo, openstreetmap]
+tags: [crewai, multi-agent, ai-agents, llm, ollama, qwen, trail-running, open-meteo, openstreetmap, fastapi, python]
 status: active
 timestamp: "2026-12-06T00:00:00Z"
 ---
 
 # Trail-Scout 🏃🌲
 
-A multi-agent app that plans your morning trail run. Before every answer it prints its working: your calendar, the free window, the weather, your training load, and the trails it considered.
+Morning trail-run planner. A CrewAI crew of four agents picks a nearby trail from real weather and OpenStreetMap trails, then shows the decision tree that led to it.
 
-A CrewAI Flow gathers the facts in plain Python, then four agents make the judgment calls: a coach sets today's effort, a conditions analyst reads the weather, a trail selector picks from real trails near you, and a brief writer turns it into a short plan. The agents can run on a local Qwen model through Ollama, on hosted models through an API, or from recorded replay cassettes (the default: free, instant, no model). The same scoring also runs as fixed rules. After every pick, Trail-Scout shows the decision tree that led to it, in the terminal or in a local web UI. The [documentation index](docs/index.md) maps the rest of the docs.
+- **Four agents.** A CrewAI Flow gathers the facts in plain Python: your calendar's free window, the Open-Meteo forecast and air quality, trails from OpenStreetMap, and your recent training. Then the agents make the judgment calls. A coach sets today's effort, a conditions analyst reads the weather, a trail selector picks from the trails near you, and a brief writer turns it into a short plan.
+- **Four ways to plan.** The crew runs on a local Qwen model through Ollama, on hosted models through an API, or from recorded replay cassettes (the default: free, instant, no model). The same scoring also runs as plain rules, with no model at all.
+- **Shows its working.** Every answer comes after the trace: the window, the weather, the training load and the trails considered. Then the decision tree shows each question, who answered it, and why the other trails lost.
+- **CLI and web UI.** `python main.py` in a terminal, or `python main.py ui` for a local web page. `./run.sh` asks what you want and runs it.
+
+The [documentation index](docs/index.md) maps the rest of the docs.
 
 ## Quickstart
 
@@ -60,6 +65,7 @@ See [Model Backends and Replay Cassettes](docs/models-and-replay.md).
 ### Everyday commands
 
 ```bash
+python main.py --list-replays        # the recorded demo days (a bare replay asks which)
 python main.py --date 2026-12-13     # replay another recorded day
 python main.py --llm qwen            # plan today with the local model
 python main.py --radius-km 10        # wider trail search (default 6 km)

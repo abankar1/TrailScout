@@ -72,6 +72,17 @@
   .node.rejected { opacity: .7; }
   .node.rejected .a::before { content: "✗ "; color: var(--dim); }
   .node.dead_end { border-color: var(--warn); background: var(--warn-bg); }
+  /* Where field: a combobox with place suggestions */
+  .combo { position: relative; }
+  .combo ul { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px;
+    list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .12); max-height: 300px; overflow-y: auto; }
+  .combo li { padding: 7px 10px; border-radius: 7px; cursor: pointer; font-size: 14px; }
+  .combo li small { display: block; color: var(--muted); font-size: 12px; }
+  .combo li[aria-selected="true"], .combo li:hover { background: var(--accent-bg); }
+  .combo li.info { cursor: default; color: var(--muted); font-size: 13px; }
+  .combo li.info:hover { background: none; }
+  .combo li.sep { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 9px; }
   .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
 </style>
 </head>
@@ -92,8 +103,12 @@
       <div id="live-fields" class="hidden">
         <label for="day">Day</label>
         <input id="day" type="date">
-        <label for="near">Where? (place or lat,lon; blank for demo data)</label>
-        <input id="near" type="text" placeholder="e.g. Boulder, CO" autocomplete="off">
+        <label for="near">Where? (pick a place, or type lat,lon)</label>
+        <div class="combo">
+          <input id="near" type="text" placeholder="Start typing a town, e.g. Boulder" autocomplete="off"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="near-list">
+          <ul id="near-list" role="listbox" class="hidden"></ul>
+        </div>
         <label for="radius">Trail search radius (km)</label>
         <input id="radius" type="number" min="1" max="50" step="1" value="6">
       </div>
@@ -172,7 +187,6 @@ async function loadOptions() {
   $("day").value = opts.today;
   $("log-day").value = opts.today;
   $("radius").value = opts.radius_km;
-  if (opts.has_location) $("near").placeholder = "blank for your saved location";
   showFields();
 }
 
@@ -216,7 +230,11 @@ function trailChips(t) {
 function render(r) {
   const w = r.window;
   const head = `<p class="muted">${esc(r.day)} · ${esc(r.location_label)} · planned by ${esc(r.planner)}</p>`;
-  if (!r.pick) {
+  if (!r.pick && r.no_trails) {
+    $("pick-card").innerHTML = `${head}<p class="pick-name">No trails nearby</p>
+      <p>${esc(r.no_trails.charAt(0).toUpperCase() + r.no_trails.slice(1))}.</p>
+      <p class="muted">Try a bigger search radius (up to 50 km), a nearby town, or a run from home.</p>`;
+  } else if (!r.pick) {
     $("pick-card").innerHTML = `${head}<p class="pick-name">No trail fits</p>
       <p>Only ${w.minutes} free minutes (${w.start}-${w.end}). Consider a short run from home.</p>`;
   } else {
@@ -255,8 +273,9 @@ $("plan-form").addEventListener("submit", async (e) => {
     body.day = $("day").value;
     body.radius_km = radius;
     const near = $("near").value.trim();
-    if (near) body.near = near;
-    else if (!opts.has_location) body.offline = true;
+    if (near === DEMO) body.offline = true;
+    else if (near && near !== SAVED) body.near = near;
+    else if (!near && !opts.has_location) body.offline = true;
   }
   const btn = $("plan-btn");
   btn.disabled = true;
@@ -272,6 +291,84 @@ $("plan-form").addEventListener("submit", async (e) => {
     btn.disabled = false;
     btn.textContent = "Plan my run";
   }
+});
+
+// --- Where field: suggestions as you type -------------------------------------
+const DEMO = "Demo data (no location)";
+const SAVED = "Your saved location";
+const COORDS = /^\s*-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?\s*$/;
+let placeItems = [], placeActive = -1, placeTimer = null, placeSeq = 0;
+
+function fixedChoices() {
+  const out = [];
+  if (opts.has_location) out.push({value: SAVED, label: SAVED, detail: "From TRAIL_SCOUT_LOCATION in .env"});
+  out.push({value: DEMO, label: DEMO, detail: "Demo weather and demo trails; no network"});
+  return out;
+}
+
+function showPlaces(items, info) {
+  const list = $("near-list");
+  placeItems = items;
+  placeActive = -1;
+  const rows = items.map((p, i) => `<li role="option" id="near-opt-${i}" data-i="${i}" aria-selected="false"
+    class="${p.sep ? "sep" : ""}">${esc(p.label)}${p.detail ? `<small>${esc(p.detail)}</small>` : ""}</li>`);
+  if (info) rows.unshift(`<li class="info" role="presentation">${esc(info)}</li>`);
+  list.innerHTML = rows.join("");
+  const open = rows.length > 0;
+  list.classList.toggle("hidden", !open);
+  $("near").setAttribute("aria-expanded", String(open));
+}
+
+function hidePlaces() { showPlaces([]); }
+
+function choosePlace(i) {
+  const p = placeItems[i];
+  if (!p) return;
+  $("near").value = p.value;
+  $("plan-error").textContent = "";
+  hidePlaces();
+}
+
+function highlight(i) {
+  const rows = $("near-list").querySelectorAll('li[role="option"]');
+  if (!rows.length) return;
+  placeActive = (i + rows.length) % rows.length;
+  rows.forEach((r, n) => r.setAttribute("aria-selected", String(n === placeActive)));
+  rows[placeActive].scrollIntoView({block: "nearest"});
+  $("near").setAttribute("aria-activedescendant", rows[placeActive].id);
+}
+
+async function suggestPlaces() {
+  const q = $("near").value.trim();
+  if (!q || q === DEMO || q === SAVED) { showPlaces(fixedChoices()); return; }
+  if (COORDS.test(q)) { showPlaces([], "Coordinates: used as typed, rounded to about 1 km."); return; }
+  if (q.length < 2) { showPlaces([], "Keep typing…"); return; }
+  const seq = ++placeSeq;
+  showPlaces([], "Searching…");
+  try {
+    const data = await (await fetch(`/api/places?q=${encodeURIComponent(q)}`)).json();
+    if (seq !== placeSeq || document.activeElement !== $("near")) return;
+    const found = data.places.map((p) => ({value: p.value, label: p.name, detail: p.detail}));
+    const extra = fixedChoices().map((p, i) => ({...p, sep: i === 0 && found.length > 0}));
+    showPlaces([...found, ...extra], data.error || (found.length ? "" : `No places match “${q}”.`));
+  } catch {
+    if (seq === placeSeq) showPlaces(fixedChoices(), "Place search is unavailable.");
+  }
+}
+
+$("near").addEventListener("focus", suggestPlaces);
+$("near").addEventListener("input", () => { clearTimeout(placeTimer); placeTimer = setTimeout(suggestPlaces, 250); });
+$("near").addEventListener("blur", () => setTimeout(hidePlaces, 150));
+$("near").addEventListener("keydown", (e) => {
+  const open = !$("near-list").classList.contains("hidden");
+  if (e.key === "ArrowDown") { e.preventDefault(); if (!open) suggestPlaces(); else highlight(placeActive + 1); }
+  else if (e.key === "ArrowUp" && open) { e.preventDefault(); highlight(placeActive - 1); }
+  else if (e.key === "Enter" && open && placeActive >= 0) { e.preventDefault(); choosePlace(placeActive); }
+  else if (e.key === "Escape" && open) { e.preventDefault(); hidePlaces(); }
+});
+$("near-list").addEventListener("mousedown", (e) => {
+  const li = e.target.closest('li[role="option"]');
+  if (li) { e.preventDefault(); choosePlace(Number(li.dataset.i)); }
 });
 
 ["log-trail", "log-minutes", "log-km"].forEach((id) => $(id).addEventListener("input", () => { $("log-error").textContent = ""; }));

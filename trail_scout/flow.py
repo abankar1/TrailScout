@@ -1,7 +1,7 @@
 """TrailScoutFlow: plain-Python data gathering, then the crew or the rules.
 
   gather  -> free window, weather, nearby trails, training load, starting shortlist
-  route   -> "no_fit" (nothing fits) | "crew" (a model backend) | "rules"
+  route   -> "no_fit" (no trails nearby, or none fits) | "crew" (a model backend) | "rules"
   crew    -> TrailScoutCrew on a replay cassette, local Qwen or the hosted models; any error falls back to the rules
   rules   -> the same scoring with a fixed target
 
@@ -66,16 +66,22 @@ class TrailScoutFlow(Flow[ScoutState]):
         if s.weather is None:
             s.weather = tools.get_demo_weather(day)
 
+        # A real place gets real trails or none: fictional demo trails under a real place
+        # name would read like a real suggestion.
         trails = []
         if loc:
-            from .providers.trails import nearby_trails
+            from .providers.trails import trails_near
             try:
-                trails, s.trails_source = nearby_trails(loc, s.radius_km)
-                if not trails:
-                    s.notes.append(f"no trails found within {s.radius_km:g} km: using demo trails")
+                trails, s.trails_source, used_km = trails_near(loc, s.radius_km)
+                if trails and used_km > s.radius_km:
+                    s.notes.append(f"no trails mapped within {s.radius_km:g} km, so the search widened to {used_km:g} km")
+                elif not trails:
+                    s.no_trails = f"OpenStreetMap has no mapped trails within {used_km:g} km of {loc.label}"
             except Exception as exc:
-                s.notes.append(f"trail lookup failed ({type(exc).__name__}): using demo trails")
-        if not trails:
+                s.trails_source = "OpenStreetMap"
+                s.no_trails = (f"the OpenStreetMap trail service (Overpass) could not be reached "
+                               f"({type(exc).__name__}); try again in a few minutes")
+        else:
             from .providers.trails import apply_prefs
             trails, s.trails_source = apply_prefs(tools.get_demo_trails()), "demo trails (data/trails.csv)"
         s.trails = [t for t in trails if scoring.estimate_minutes(t) <= s.window.minutes]

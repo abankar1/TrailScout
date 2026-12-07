@@ -135,7 +135,82 @@ def test_api_plan_rejects_unrecorded_replay_day(client):
     assert r.status_code == 400
 
 
+FAKE_GEOCODE = [
+    {"name": "Boulder", "admin1": "Colorado", "country": "United States", "country_code": "US",
+     "latitude": 40.01499, "longitude": -105.27055, "timezone": "America/Denver"},
+    {"name": "Boulder", "admin1": "Colorado", "country": "United States", "country_code": "US",
+     "latitude": 40.0, "longitude": -105.3},
+    {"name": "Boulder City", "admin1": "Nevada", "country": "United States", "country_code": "US",
+     "latitude": 35.98, "longitude": -114.83},
+]
+
+
+def test_api_places_suggests_places(client, monkeypatch):
+    from trail_scout.providers import location
+    from trail_scout.web import app as web
+
+    web._places.cache_clear()
+    monkeypatch.setattr(location, "_lookup", lambda name, count=10: FAKE_GEOCODE if name == "boul" else [])
+    places = client.get("/api/places", params={"q": "Boul"}).json()["places"]
+    assert [p["value"] for p in places] == ["Boulder, Colorado", "Boulder City, Nevada"]   # duplicates merged
+    assert places[0]["label"] == "Boulder, Colorado, United States"
+    assert "latitude" not in places[0]
+    nevada_first = client.get("/api/places", params={"q": "Boul, NV"}).json()["places"]
+    assert nevada_first[0]["value"] == "Boulder City, Nevada"                            # the typed state ranks first
+    assert client.get("/api/places", params={"q": "b"}).json()["places"] == []
+    assert client.get("/api/places", params={"q": "40.01,-105.27"}).json()["places"] == []
+
+
+def test_api_places_survives_a_network_error(client, monkeypatch):
+    from trail_scout.providers import location
+    from trail_scout.web import app as web
+
+    web._places.cache_clear()
+
+    def down(name, count=10):
+        raise OSError("offline")
+    monkeypatch.setattr(location, "_lookup", down)
+    body = client.get("/api/places", params={"q": "zzplace"}).json()
+    assert body["places"] == [] and "unavailable" in body["error"]
+
+
+def test_api_plan_rejects_an_unknown_place(client, monkeypatch):
+    from trail_scout.providers import location
+
+    monkeypatch.setattr(location, "_lookup", lambda name, count=10: [])
+    r = client.post("/api/plan", json={"backend": "rules", "day": "2026-12-13", "near": "anything"})
+    assert r.status_code == 400 and "No place called" in r.json()["detail"]
+
+
 def test_api_log_writes_the_run_log(client, tmp_path):
     r = client.post("/api/log", json={"trail": "Old Mill Path", "minutes": 33, "effort": "easy", "day": "2026-12-05"})
     assert r.status_code == 200 and r.json()["known_trail"]
     assert "demo:old-mill-path" in (tmp_path / "run_log.csv").read_text()
+
+
+# --- CLI: listing and picking recorded days ------------------------------------
+
+def test_cli_picks_a_recorded_day():
+    import io
+
+    import main
+
+    scenarios = cassettes.list_scenarios()
+    answers = iter(["9", "nope", "2"])
+    out = io.StringIO()
+    assert main.choose_replay_day(scenarios, ask=lambda _: next(answers), out=out) == date.fromisoformat(scenarios[1].day)
+    assert out.getvalue().count("Enter a number") == 2 and scenarios[0].title in out.getvalue()
+    assert main.choose_replay_day(scenarios, ask=lambda _: "", out=out) == date.fromisoformat(scenarios[0].day)
+    assert main.choose_replay_day(scenarios, ask=lambda _: scenarios[-1].day, out=out) == date.fromisoformat(scenarios[-1].day)
+
+    def quit_(_):
+        raise EOFError
+    assert main.choose_replay_day(scenarios, ask=quit_, out=out) is None
+
+
+def test_cli_lists_recorded_days(capsys):
+    import main
+
+    assert main.main(["--list-replays"]) == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert [line.split()[0] for line in lines] == RECORDED

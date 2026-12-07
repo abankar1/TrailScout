@@ -157,3 +157,77 @@ def test_unresolvable_location_falls_back_to_demo(bad, monkeypatch):
     monkeypatch.setattr(location, "resolve", fail)
     s = flow_mod.run_plan(day=date(2026, 12, 7), near=bad, use_llm=False, verbose=False)
     assert s.trails_source.startswith("demo") and any("could not resolve" in n for n in s.notes)
+
+
+# --- Real places get real trails or none -------------------------------------
+
+def _some_trails():
+    return tools.get_demo_trails()[:3]
+
+
+def test_search_widens_when_nothing_is_mapped(monkeypatch):
+    asked = []
+
+    def fake(loc, radius_km):
+        asked.append(radius_km)
+        return (_some_trails(), "OpenStreetMap (fresh)") if radius_km >= 15 else ([], "OpenStreetMap (fresh)")
+    monkeypatch.setattr(trails, "nearby_trails", fake)
+    loc = location.Location(lat=24.56, lon=-81.78, label="Key West, Florida")
+    found, _, used = trails.trails_near(loc, 6)
+    assert found and used == 15 and asked == [6, 15]
+    monkeypatch.setattr(trails, "nearby_trails", lambda loc, r: ([], "OpenStreetMap (fresh)"))
+    assert trails.trails_near(loc, 6)[0] == [] and trails.trails_near(loc, 6)[2] == 30
+    assert trails.trails_near(loc, 40)[2] == 40              # never narrower than asked
+
+
+def test_empty_result_is_rechecked_after_a_day(isolated, monkeypatch):
+    import json, os, time
+    loc = location.Location(lat=42.76, lon=-104.45, label="Lusk, Wyoming")
+    path = trails._cache_file(loc, 6)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"radius_km": 6, "trails": []}))
+    calls = []
+    monkeypatch.setattr(trails, "fetch_overpass", lambda box: calls.append(box) or {"elements": []})
+    trails.nearby_trails(loc, 6)
+    assert calls == []                                       # fresh "none here" is trusted
+    old = time.time() - 2 * 24 * 3600
+    os.utime(path, (old, old))
+    trails.nearby_trails(loc, 6)
+    assert len(calls) == 1                                   # but re-checked after a day
+
+
+def _real_place(monkeypatch, trails_near):
+    loc = location.Location(lat=30.31, lon=-104.02, label="Marfa, Texas")
+    monkeypatch.setattr(location, "resolve", lambda text: loc)
+    monkeypatch.setattr(weather, "open_meteo_summary", lambda *a: (_ for _ in ()).throw(RuntimeError("off")))
+    monkeypatch.setattr(trails, "trails_near", trails_near)
+
+
+def test_no_mapped_trails_means_no_pick_not_demo_trails(isolated, monkeypatch):
+    from trail_scout.decision_tree import build_tree
+    from trail_scout.recommend import format_report, planner_label
+
+    _real_place(monkeypatch, lambda loc, r: ([], "OpenStreetMap (fresh)", 30.0))
+    s = flow_mod.run_plan(day=date(2026, 12, 7), near="Marfa, TX", verbose=False)
+    assert s.path == "no_fit" and s.pick is None and not s.trails
+    assert s.no_trails == "OpenStreetMap has no mapped trails within 30 km of Marfa, Texas"
+    assert "demo" not in s.trails_source
+    assert planner_label(s) == "nobody: no trails nearby"
+    assert "No trail to suggest" in format_report(s) and "Whispering Pines" not in format_report(s)
+    node = build_tree(s)["children"][0]
+    assert node["question"] == "Which trails are nearby?" and node["status"] == "dead_end"
+
+
+def test_trail_service_down_means_no_pick(isolated, monkeypatch):
+    def down(loc, r):
+        raise RuntimeError("Overpass down")
+    _real_place(monkeypatch, down)
+    s = flow_mod.run_plan(day=date(2026, 12, 7), near="Marfa, TX", verbose=False)
+    assert s.path == "no_fit" and "could not be reached" in s.no_trails
+
+
+def test_widened_search_is_noted(isolated, monkeypatch):
+    _real_place(monkeypatch, lambda loc, r: (_some_trails(), "OpenStreetMap (fresh)", 15.0))
+    s = flow_mod.run_plan(day=date(2026, 12, 7), near="Marfa, TX", verbose=False)
+    assert s.pick and s.no_trails is None
+    assert any("widened to 15 km" in n for n in s.notes)

@@ -74,7 +74,7 @@ def planner_label(s: ScoutState) -> str:
     if s.path == "crew":
         return f"the crew, from {s.model_label}" if s.backend == "replay" else f"the crew on {s.model_label}"
     if s.path == "no_fit":
-        return "nobody: no trail fits the window"
+        return "nobody: no trails nearby" if s.no_trails else "nobody: no trail fits the window"
     return "the rules"
 
 
@@ -91,8 +91,11 @@ def format_report(s: ScoutState, verbose: bool = True) -> str:
         lines.append(f"Step 4/5  Training load [{load.source}]: {load.runs_7d} runs, {load.km_7d} km in 7 days; "
                      f"last run {load.days_since_last_run} day(s) ago, last long {load.days_since_long}, "
                      f"last hard {load.days_since_hard}.")
-        lines.append(f"Step 5/5  Trails: {len(s.trails)} fit the window, from {s.trails_source}. "
-                     f"Starting shortlist (default target):")
+        if s.no_trails:
+            lines.append(f"Step 5/5  Trails: none, because {s.no_trails}.")
+        else:
+            lines.append(f"Step 5/5  Trails: {len(s.trails)} fit the window, from {s.trails_source}. "
+                         f"Starting shortlist (default target):")
         for r in s.shortlist[:6]:
             parts = ", ".join(f"{k} {v:.2f}" for k, v in r["parts"].items())
             lines.append(f"          {r['score']:.2f}  {r['name']} (~{r['est_minutes']} min; {parts})")
@@ -109,6 +112,10 @@ def format_report(s: ScoutState, verbose: bool = True) -> str:
             lines.append(f"Note      {n}")
         lines.append(THIN)
 
+    if s.no_trails:
+        lines.append(f"No trail to suggest: {s.no_trails}. Try a bigger --radius-km (up to 50), "
+                     "a nearby town, or a run from home.")
+        return "\n".join(lines)
     if s.path == "no_fit" or s.pick is None:
         lines.append(f"No trail fits the {s.window.minutes} free minutes this morning. "
                      "Consider a short run from home instead.")

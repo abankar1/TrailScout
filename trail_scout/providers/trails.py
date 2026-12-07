@@ -44,6 +44,8 @@ BACKOFF_S = (5, 15)
 ELEVATION_URL = "https://api.open-meteo.com/v1/elevation"
 ROOT = Path(__file__).resolve().parents[2]
 CACHE_TTL_S = 7 * 24 * 3600
+EMPTY_CACHE_TTL_S = 24 * 3600      # "no trails here" is re-checked after a day
+WIDER_RADII_KM = (15.0, 30.0)      # tried in turn when nothing is mapped within the asked radius
 MAX_TRAILS = 40
 MIN_ONE_WAY_KM = 0.8
 MAX_RUN_KM = 30.0
@@ -315,22 +317,38 @@ def nearby_trails(loc: Location, radius_km: float = 6.0) -> tuple[list[Trail], s
     """Return (trails, source description). Uses the 7-day cache when it can."""
     path = _cache_file(loc, radius_km)
     cached_on = time.strftime("%Y-%m-%d", time.localtime(path.stat().st_mtime)) if path.exists() else None
-    if path.exists() and time.time() - path.stat().st_mtime < CACHE_TTL_S:
-        raw = json.loads(path.read_text())["trails"]
+    cached = json.loads(path.read_text())["trails"] if path.exists() else None
+    ttl = CACHE_TTL_S if cached else EMPTY_CACHE_TTL_S
+    if cached is not None and time.time() - path.stat().st_mtime < ttl:
+        raw = cached
         source = f"OpenStreetMap (cached {cached_on})"
     else:
         try:
             raw = build_trails(fetch_overpass(bbox(loc, radius_km)), loc, radius_km)
         except Exception:
-            if not path.exists():
+            if not cached:
                 raise
-            raw = json.loads(path.read_text())["trails"]  # stale beats nothing
-            return _to_trails(raw), f"OpenStreetMap (stale cache from {cached_on}; Overpass unavailable)"
+            return _to_trails(cached), f"OpenStreetMap (stale cache from {cached_on}; Overpass unavailable)"
         add_difficulty(raw)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"radius_km": radius_km, "trails": raw}, indent=1))
         source = "OpenStreetMap (fresh)"
     return _to_trails(raw), source
+
+
+def trails_near(loc: Location, radius_km: float = 6.0) -> tuple[list[Trail], str, float]:
+    """Like nearby_trails, but widen the search (15 km, then 30 km) when nothing is mapped.
+
+    Returns (trails, source, radius actually used). An empty list means OpenStreetMap has
+    no usable trails even at the widest radius.
+    """
+    radii = [radius_km] + [r for r in WIDER_RADII_KM if r > radius_km]
+    source = "OpenStreetMap"
+    for r in radii:
+        trails, source = nearby_trails(loc, r)
+        if trails:
+            return trails, source, r
+    return [], source, radii[-1]
 
 
 def _to_trails(raw: list[dict]) -> list[Trail]:

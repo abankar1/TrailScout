@@ -31,6 +31,7 @@ Or let `run.sh` do it: it creates `.venv` with the newest Python from 3.10 to 3.
 ```bash
 python main.py                          # replay the first recorded demo day (the default)
 python main.py --date 2026-12-13        # replay another recorded day
+python main.py --list-replays           # the recorded days you can replay
 python main.py --llm qwen               # today, the crew on local Qwen
 python main.py --llm hosted             # today, the crew on the hosted models
 python main.py --llm rules              # today, the free rules path (same as --no-llm)

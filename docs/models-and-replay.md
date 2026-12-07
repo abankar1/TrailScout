@@ -60,7 +60,7 @@ A cassette is one recorded crew run on a fixed demo scenario: the demo calendar,
 | 2026-12-11 | Friday: cloudy, only 75 free minutes |
 | 2026-12-13 | Sunday: sunny, 210 free minutes, long-run day |
 
-Without `--date`, replay uses the first one. Asking for a day with no cassette is an error that lists the recorded days.
+`python main.py --list-replays` lists the recorded days. In a terminal, a replay without `--date` asks which recorded day to use (Enter takes the first); without a terminal, as in scripts and CI, it uses the first. The web UI and `./run.sh` show the same list. Asking for a day with no cassette is an error that lists the recorded days.
 
 **Re-record** after changing prompts, tasks, the tool or the demo data:
 

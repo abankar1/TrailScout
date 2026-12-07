@@ -2,6 +2,7 @@
 
   GET  /              the page (trail_scout/web/static/index.html)
   GET  /api/options   planners and whether each can run, recorded replay days
+  GET  /api/places    place suggestions for the Where field (?q=boul)
   POST /api/plan      plan a morning; returns the pick, brief, trace and decision tree
   POST /api/log       record a run you did
 
@@ -18,6 +19,7 @@ from __future__ import annotations
 import os
 import threading
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -41,6 +43,7 @@ from ..crew import llms  # noqa: E402
 from ..decision_tree import build_tree  # noqa: E402
 from ..flow import check_backend, configured_location, run_plan  # noqa: E402
 from ..models import RunRecord, ScoutState  # noqa: E402
+from ..providers import location  # noqa: E402
 from ..recommend import format_report, planner_label  # noqa: E402
 
 STATIC = Path(__file__).parent / "static"
@@ -114,10 +117,26 @@ def _result(s: ScoutState) -> dict:
         "alternatives": [a for a in (_trail(s, i) for i in s.pick.alternatives) if a] if picked else [],
         "brief": s.brief,
         "notes": s.notes,
+        "no_trails": s.no_trails,
         "token_usage": s.token_usage,
         "report": format_report(s),
         "tree": build_tree(s) if s.window else None,
     }
+
+
+@lru_cache(maxsize=256)
+def _places(q: str) -> tuple[dict, ...]:
+    return tuple(location.search(q))
+
+
+@app.get("/api/places")
+def places(q: str = "") -> dict:
+    """Suggestions for the Where field, from the Open-Meteo geocoding API (cached)."""
+    q = " ".join(q.split())[:80]
+    try:
+        return {"places": list(_places(q.lower()))}
+    except Exception as exc:  # network trouble: the field still takes free text
+        return {"places": [], "error": f"Place search is unavailable ({type(exc).__name__})."}
 
 
 @app.post("/api/plan")
@@ -126,6 +145,14 @@ def plan(req: PlanRequest) -> dict:
     day, error = check_backend(req.backend, req.day, near)
     if error:
         raise HTTPException(status_code=400, detail=error)
+    if near and not req.offline:
+        try:
+            location.resolve(near)
+        except LookupError:
+            raise HTTPException(status_code=400, detail=(
+                f"No place called “{near}” was found. Pick one from the list, or enter lat,lon."))
+        except Exception:
+            pass  # network trouble: the Flow notes it and falls back to demo data
     with _plan_lock:
         state = run_plan(day=day, near=near, radius_km=req.radius_km, offline=req.offline,
                          backend=req.backend, verbose=False)

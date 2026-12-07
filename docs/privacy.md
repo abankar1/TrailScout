@@ -11,7 +11,7 @@ timestamp: "2026-12-06T00:00:00Z"
 
 ## What leaves your machine
 
-- **To Open-Meteo:** your coordinates rounded to about 1 km, the dates, and, for trail difficulty, sampled trail points. A place name you type is sent to its geocoding API.
+- **To Open-Meteo:** your coordinates rounded to about 1 km, the dates, and, for trail difficulty, sampled trail points. A place name you type is sent to its geocoding API. In the web UI that includes the partial text in the Where field as you type (after two letters), to fetch suggestions.
 - **To Overpass (OpenStreetMap):** a bounding box around your rounded location.
 - **To a model:** with `replay` or `rules`, nothing. With `qwen`, the task inputs go only to Ollama, which runs on your machine (or wherever `OLLAMA_HOST` points). With `hosted`, the task inputs go to the hosted model API. The task inputs are the place label, the window, the weather summary, the training-load summary and today's candidate trails.
 - **To CrewAI:** nothing. `main.py` sets `CREWAI_DISABLE_TELEMETRY`, `CREWAI_TRACING_ENABLED=false` and `OTEL_SDK_DISABLED` unless you set them yourself.

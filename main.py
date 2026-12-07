@@ -3,6 +3,7 @@
 Usage:
     python main.py                          # replay a recorded crew run on demo data (no model, free)
     python main.py --date 2026-12-13        # replay another recorded demo day
+    python main.py --list-replays           # the recorded demo days you can replay
     python main.py --llm qwen               # the crew on a local Qwen through Ollama (free)
     python main.py --llm hosted             # the crew on the hosted models (needs ANTHROPIC_API_KEY)
     python main.py --llm rules              # no crew: the deterministic rules (same as --no-llm)
@@ -15,6 +16,8 @@ Usage:
 
     python main.py log --trail "Mesa Trail" --minutes 52 --effort easy
     python main.py log --trail demo:old-mill-path --minutes 35 --effort easy --date 2026-12-03
+
+In a terminal, a replay without --date asks which recorded day to use (Enter takes the first).
 
 Set TRAIL_SCOUT_LOCATION in .env ("lat,lon" or a place name) so --near is not needed.
 """
@@ -39,12 +42,54 @@ except ImportError:
     pass
 
 
+def list_replays() -> int:
+    from trail_scout.cassettes import list_scenarios
+
+    scenarios = list_scenarios()
+    if not scenarios:
+        print("No replay cassettes yet. Record them with: python scripts/record_cassettes.py", file=sys.stderr)
+        return 1
+    for sc in scenarios:
+        print(f"{sc.day}  {sc.title}  (picked {sc.pick or '?'}; recorded with {sc.recorder})")
+    return 0
+
+
+def choose_replay_day(scenarios, ask=input, out=sys.stderr) -> date | None:
+    """Ask which recorded day to replay. Enter takes the first; None if the user gives up."""
+    print("Recorded replay days:", file=out)
+    for i, sc in enumerate(scenarios, 1):
+        print(f"  {i}) {sc.day}  {sc.title}", file=out)
+    days = [sc.day for sc in scenarios]
+    while True:
+        try:
+            answer = ask(f"Which day? [1-{len(days)}, default 1]: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print(file=out)
+            return None
+        if not answer:
+            return date.fromisoformat(days[0])
+        if answer.isdigit() and 1 <= int(answer) <= len(days):
+            return date.fromisoformat(days[int(answer) - 1])
+        if answer in days:
+            return date.fromisoformat(answer)
+        print(f"  Enter a number from 1 to {len(days)}, or one of the dates above.", file=out)
+
+
 def cmd_plan(args: argparse.Namespace) -> int:
+    from trail_scout.cassettes import list_scenarios
     from trail_scout.decision_tree import build_tree, render_text
     from trail_scout.flow import check_backend, run_plan
     from trail_scout.recommend import format_report
 
+    if args.list_replays:
+        return list_replays()
     backend = "rules" if args.no_llm else args.llm
+    scenarios = list_scenarios() if backend == "replay" else []
+    if (backend == "replay" and args.date is None and not args.near and len(scenarios) > 1
+            and sys.stdin.isatty() and sys.stdout.isatty()):
+        args.date = choose_replay_day(scenarios)
+        if args.date is None:
+            return 130
     day, error = check_backend(backend, args.date, args.near)
     if error:
         print(error, file=sys.stderr)
@@ -95,7 +140,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command")
 
     parser.add_argument("--date", type=date.fromisoformat, default=None,
-                        help="Day to plan (YYYY-MM-DD); default today, or the first recorded day for replay")
+                        help="Day to plan (YYYY-MM-DD); default today. For replay, a recorded day: "
+                             "in a terminal you're asked which, otherwise the first")
     parser.add_argument("--near", help='Place name or "lat,lon"; overrides TRAIL_SCOUT_LOCATION')
     parser.add_argument("--radius-km", type=float, default=float(os.environ.get("TRAIL_SCOUT_RADIUS_KM", 6)),
                         help="Search radius for trails in km (default 6)")
@@ -103,6 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--llm", choices=["replay", "qwen", "hosted", "rules"], default="replay",
                         help="Who plans: a replay cassette (default), local Qwen, the hosted models, or the rules")
     parser.add_argument("--no-llm", action="store_true", help="Same as --llm rules")
+    parser.add_argument("--list-replays", action="store_true", help="List the recorded demo days you can replay")
     parser.add_argument("--quiet", action="store_true", help="Print only the suggestion")
     parser.add_argument("--show-agents", action="store_true", help="Print CrewAI's live agent log")
 
