@@ -61,6 +61,9 @@ def cmd_plan(args: argparse.Namespace) -> int:
 def cmd_ui(args: argparse.Namespace) -> int:
     import uvicorn
 
+    from trail_scout.crew.llms import exit_cleanly_on_signals
+
+    exit_cleanly_on_signals()   # so an Ollama server a Qwen plan started stops with the UI
     print(f"Trail-Scout UI on http://{args.host}:{args.port}  (Ctrl+C to stop)")
     uvicorn.run("trail_scout.web.app:app", host=args.host, port=args.port, log_level="warning")
     return 0

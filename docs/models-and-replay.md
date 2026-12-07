@@ -25,10 +25,20 @@ The crew's agents don't care which model answers them. `--llm` (or the planner p
 
 CrewAI 1.15 has a native Ollama provider that talks to Ollama's OpenAI-compatible endpoint, so `trail_scout/crew/llms.py` builds `LLM(model="ollama/qwen3.8:27b", base_url=".../v1")`. Qwen 3.8 supports native tool calls, so the trail selector calls Score trails the same way the hosted models do. All four agents use the same local model.
 
-- **Setup.** Install Ollama, run `ollama serve` (or open the app), and `ollama pull qwen3.8:27b` (17 GB, Q4_K_M). It runs fully on the GPU of a 48 GB Apple Silicon Mac.
+- **Setup.** Install Ollama and `ollama pull qwen3.8:27b` (17 GB, Q4_K_M). It runs fully on the GPU of a 48 GB Apple Silicon Mac. You don't need to start Ollama yourself: see the next section.
 - **Context window.** CrewAI's model catalog doesn't know local models and assumes 8,192 tokens, which makes it summarize too early. `llms.py` passes the 32,768 tokens Ollama serves; change it with `TRAIL_SCOUT_QWEN_CONTEXT`.
 - **Overrides.** `TRAIL_SCOUT_QWEN_MODEL` picks another Ollama model. `OLLAMA_HOST` points at another machine.
 - **Speed.** A demo plan takes about 2 to 3 minutes: five model calls of roughly 12,500 tokens in all.
+
+### Ollama runs only when needed
+
+Trail-Scout starts Ollama only when a plan or a recording actually calls the local model, and stops it afterwards (`ensure_ollama` and `stop_started_ollama` in `trail_scout/crew/llms.py`):
+
+- **Checking.** Qwen counts as available when Ollama answers, or when the `ollama` binary is installed and the model's manifest is on disk (under `~/.ollama/models`, or `OLLAMA_MODELS`). Checking starts nothing.
+- **Starting.** When the crew is about to run on Qwen and nothing answers at `OLLAMA_HOST`, Trail-Scout runs `ollama serve` and waits until it answers. Its output goes to `data/cache/ollama.log`. Replay, rules and hosted plans never start it, and neither does a Qwen plan whose window fits no trail.
+- **Stopping.** A server Trail-Scout started stops when the process that started it exits: after a CLI plan, after the recording script, or when the web UI shuts down. Ctrl+C, SIGTERM and SIGHUP all stop it too. The model unloads with it.
+- **Your own server is left alone.** If Ollama was already running (`ollama serve` or the Ollama app), Trail-Scout uses it and never stops it.
+- **Remote hosts.** When `OLLAMA_HOST` points at another machine, that server must already be running.
 
 ## Replay cassettes
 

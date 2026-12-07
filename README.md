@@ -46,7 +46,7 @@ TRAIL_SCOUT_LOCATION="Boulder, CO"   # or "lat,lon"
 | `--llm` | Who plans | Needs |
 |---|---|---|
 | `replay` (default) | The crew, from recorded cassettes on demo days | Nothing |
-| `qwen` | The crew on `qwen3.8:27b`, locally | Ollama running, `ollama pull qwen3.8:27b` |
+| `qwen` | The crew on `qwen3.8:27b`, locally | Ollama installed, `ollama pull qwen3.8:27b` (Ollama starts and stops on its own) |
 | `hosted` | The crew on `claude-opus-5-5` and `claude-haiku-5-5` | `ANTHROPIC_API_KEY` |
 | `rules` | Deterministic scoring, no crew | Nothing |
 

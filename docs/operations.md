@@ -24,7 +24,7 @@ Or let `run.sh` do it: it creates `.venv` with the newest Python from 3.10 to 3.
 - **With no arguments** it asks what to do: plan a run, open the web UI, log a run, record the cassettes, or run the tests. For a plan it asks who should plan it, then the recorded day for replay, or the place, radius and day for the others. It offers to save a new location (and a pasted API key, which is off by default) to the gitignored `.env`, and prints the equivalent command before running it.
 - **With arguments** it passes them to `main.py` (`./run.sh --llm rules --offline`, `./run.sh log ...`, `./run.sh ui`). `./run.sh record` runs `scripts/record_cassettes.py`, and `./run.sh test` runs the test suite.
 
-`requirements.txt` pins `crewai[anthropic]==1.15.44` (which brings `anthropic~=0.73.0`), plus `httpx`, `fastapi` and `uvicorn`; `requirements-dev.txt` adds `pytest`. For the local model, install [Ollama](https://ollama.com) and `ollama pull qwen3.8:27b`.
+`requirements.txt` pins `crewai[anthropic]==1.15.44` (which brings `anthropic~=0.73.0`), plus `httpx`, `fastapi` and `uvicorn`; `requirements-dev.txt` adds `pytest`. For the local model, install [Ollama](https://ollama.com) and `ollama pull qwen3.8:27b`. There's no need to keep Ollama running: Trail-Scout starts it for a Qwen run and stops it afterwards ([details](models-and-replay.md#ollama-runs-only-when-needed)).
 
 ## Plan a run
 
@@ -43,7 +43,7 @@ WEATHER=Cloudy python main.py --llm rules --offline   # override the demo weathe
 python main.py ui                       # the web UI on http://127.0.0.1:8000
 ```
 
-`--llm` chooses who plans; [models-and-replay.md](models-and-replay.md) compares the four. Replay covers recorded demo days only: it refuses `--near` and unrecorded dates, and says which days exist. A Qwen or hosted plan stops with a clear message when Ollama isn't running or no key is set. The report ends with the decision tree described in [web-ui.md](web-ui.md).
+`--llm` chooses who plans; [models-and-replay.md](models-and-replay.md) compares the four. Replay covers recorded demo days only: it refuses `--near` and unrecorded dates, and says which days exist. A Qwen or hosted plan stops with a clear message when Ollama or the model isn't installed, or no key is set. The report ends with the decision tree described in [web-ui.md](web-ui.md).
 
 ## Log a run
 

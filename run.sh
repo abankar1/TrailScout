@@ -5,7 +5,7 @@
 #
 #   ./run.sh                          # answer a few questions
 #   ./run.sh --date 2026-12-13        # replay a recorded crew run (the default planner)
-#   ./run.sh --llm qwen --near "Boulder, CO"   # local Qwen, live data near a place
+#   ./run.sh --llm qwen --near "Boulder, CO"   # local Qwen, live data near a place (starts and stops Ollama)
 #   ./run.sh --llm rules --offline    # demo data, no network, no model
 #   ./run.sh ui                       # the web UI on http://127.0.0.1:8000
 #   ./run.sh log --trail "Mesa Trail" --minutes 52 --effort easy
@@ -145,10 +145,19 @@ ask_api_key() { # succeeds when an API key for the hosted models is available fo
   fi
 }
 
-ollama_running() {
+# Trail-Scout starts `ollama serve` itself when a Qwen run needs it and stops it afterwards,
+# so all that's needed here is Ollama installed (or a server already running).
+check_ollama() {
   local host="${OLLAMA_HOST:-http://localhost:11434}"
   [[ "$host" == http* ]] || host="http://$host"
-  curl -s -m 2 "$host/api/tags" >/dev/null 2>&1
+  if curl -s -m 2 "$host/api/tags" >/dev/null 2>&1; then
+    echo "Using the Ollama server already running at $host." >&2
+  elif command -v ollama >/dev/null 2>&1; then
+    echo "Ollama will start for this run and stop when it's done." >&2
+  else
+    echo "Ollama isn't installed. Get it from https://ollama.com/download, then: ollama pull ${TRAIL_SCOUT_QWEN_MODEL:-qwen3.8:27b}" >&2
+    return 1
+  fi
 }
 
 ask_plan() {
@@ -165,8 +174,7 @@ ask_plan() {
       ask_replay_day
       ;;
     Local*)
-      if ! ollama_running; then
-        echo "Ollama isn't running. Start it (ollama serve, or open the Ollama app) and try again." >&2
+      if ! check_ollama; then
         exit 1
       fi
       args+=(--llm qwen)
@@ -220,7 +228,12 @@ if [ $# -eq 0 ] && [ -t 0 ]; then
     "Plan a run") ask_plan ;;
     "Open the web UI") args=(ui) ;;
     "Log a run I did") ask_log ;;
-    "Record the replay cassettes"*) args=(record) ;;
+    "Record the replay cassettes"*)
+      if ! check_ollama; then
+        exit 1
+      fi
+      args=(record)
+      ;;
     "Run the tests") args=(test) ;;
   esac
   echo >&2

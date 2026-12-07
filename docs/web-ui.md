@@ -22,7 +22,7 @@ It binds to `127.0.0.1` by default because it is a local tool. It reads the same
 
 ## What it shows
 
-- **Planner picker.** Replay cassette (the default), local Qwen, hosted models and rules. A planner that can't run is greyed out with the reason, for example "Ollama is not running" or "Set ANTHROPIC_API_KEY".
+- **Planner picker.** Replay cassette (the default), local Qwen, hosted models and rules. A planner that can't run is greyed out with the reason, for example "Ollama is not installed" or "Set ANTHROPIC_API_KEY".
 - **Inputs.** Replay offers the [recorded demo days](models-and-replay.md). The other planners take a day, a place (blank means your saved location, or demo data if you have none) and a search radius.
 - **The pick.** Distance, difficulty, surroundings, estimated time, the free window, the effort, alternatives, and any notes such as a fallback to the rules.
 - **The decision tree** (next section).
@@ -30,7 +30,7 @@ It binds to `127.0.0.1` by default because it is a local tool. It reads the same
 - **The full trace.** The same text report the CLI prints.
 - **Log a run.** The same as `python main.py log`.
 
-A local model takes a few minutes, so the button shows progress. The server runs one plan at a time.
+A local model takes a few minutes, so the button shows progress. The server runs one plan at a time. The first Qwen plan starts Ollama if it isn't running; it then stays up for later plans and stops when the UI stops ([details](models-and-replay.md#ollama-runs-only-when-needed)).
 
 ## The decision tree
 

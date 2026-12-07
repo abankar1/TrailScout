@@ -1,7 +1,9 @@
 """Model backends for the crew.
 
   replay  recorded answers from a cassette (data/cassettes/); no model, free (default)
-  qwen    a local Qwen model through Ollama; free, needs `ollama serve` and the model pulled
+  qwen    a local Qwen model through Ollama; free, needs Ollama installed and the model pulled.
+          If Ollama isn't running, Trail-Scout starts `ollama serve` for the run and stops it
+          when the process exits (a server you started yourself is left alone).
   hosted  the hosted model API (claude-opus-5-5 + claude-haiku-5-5); needs ANTHROPIC_API_KEY
   rules   no crew at all: the deterministic rules path (handled by the Flow)
 
@@ -23,9 +25,17 @@ Usage:
 
 from __future__ import annotations
 
+import atexit
 import logging
 import os
+import shutil
+import signal
+import subprocess
+import threading
+import time
+from pathlib import Path
 from typing import Callable
+from urllib.parse import urlparse
 
 import httpx
 from crewai import LLM
@@ -67,16 +77,132 @@ def has_api_key() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
-def qwen_status() -> tuple[bool, str]:
-    """(available, reason): is Ollama up, with the Qwen model pulled?"""
+def _tags() -> dict | None:
+    """Ollama's model list, or None when no server answers."""
     try:
-        tags = httpx.get(f"{ollama_host()}/api/tags", timeout=2).json()
+        return httpx.get(f"{ollama_host()}/api/tags", timeout=2).json()
     except Exception:
-        return False, f"Ollama is not running at {ollama_host()} (start it with `ollama serve`)"
-    names = {m.get("name") for m in tags.get("models", [])}
-    if qwen_model() not in names and f"{qwen_model()}:latest" not in names:
-        return False, f"{qwen_model()} is not pulled (run `ollama pull {qwen_model()}`)"
-    return True, f"{qwen_model()} on {ollama_host()}"
+        return None
+
+
+def ollama_up() -> bool:
+    return _tags() is not None
+
+
+def _is_local(host: str) -> bool:
+    return (urlparse(host).hostname or "") in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+
+
+def ollama_binary() -> str | None:
+    return shutil.which("ollama")
+
+
+def _model_on_disk(name: str) -> bool:
+    """Is the model pulled? Checked from Ollama's manifest files, so no server is needed."""
+    root = Path(os.environ.get("OLLAMA_MODELS") or Path.home() / ".ollama" / "models")
+    model, _, tag = name.partition(":")
+    path = model if "/" in model else f"library/{model}"
+    return (root / "manifests" / "registry.ollama.ai" / path / (tag or "latest")).is_file()
+
+
+def qwen_status() -> tuple[bool, str]:
+    """(available, reason): can a Qwen plan run, starting Ollama if it isn't up?"""
+    host, model = ollama_host(), qwen_model()
+    tags = _tags()
+    if tags is not None:
+        names = {m.get("name") for m in tags.get("models", [])}
+        if model not in names and f"{model}:latest" not in names:
+            return False, f"{model} is not pulled (run `ollama pull {model}`)"
+        return True, f"{model} on {host}"
+    if not _is_local(host):
+        return False, f"Ollama is not running at {host}"
+    if not ollama_binary():
+        return False, "Ollama is not installed (https://ollama.com/download)"
+    if not _model_on_disk(model):
+        return False, f"{model} is not pulled (run `ollama pull {model}`)"
+    return True, f"{model}; Ollama starts when needed"
+
+
+_started: subprocess.Popen | None = None
+_start_lock = threading.Lock()
+
+
+def _exit_on_signal(signum, _frame) -> None:
+    raise SystemExit(128 + signum)
+
+
+def exit_cleanly_on_signals() -> None:
+    """Turn SIGTERM and SIGHUP into a normal exit, so atexit hooks (stopping Ollama) still run.
+
+    Python's default for these signals kills the process outright. uvicorn also re-raises
+    them after its graceful shutdown, so the UI needs this too. Main thread only.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        return
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(sig) is signal.SIG_DFL:
+            signal.signal(sig, _exit_on_signal)
+
+
+def ensure_ollama(timeout: float = 90) -> bool:
+    """Make sure Ollama answers; start `ollama serve` if it doesn't.
+
+    Returns True when this process started it. A server started here is stopped when
+    the process exits (see stop_started_ollama); one that was already running is left alone.
+    """
+    global _started
+    with _start_lock:
+        if _started is not None and _started.poll() is None and ollama_up():
+            return True
+        if ollama_up():
+            return False
+        host = ollama_host()
+        if not _is_local(host):
+            raise RuntimeError(f"Ollama is not running at {host}")
+        binary = ollama_binary()
+        if not binary:
+            raise RuntimeError("Ollama is not installed (https://ollama.com/download)")
+        from ..providers.trails import cache_dir
+
+        log_path = cache_dir() / "ollama.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        parsed = urlparse(host)
+        env = os.environ | {"OLLAMA_HOST": f"{parsed.hostname}:{parsed.port or 11434}"}
+        with open(log_path, "ab") as log:
+            proc = subprocess.Popen([binary, "serve"], stdout=log, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, env=env)
+        _started = proc
+        atexit.register(stop_started_ollama)
+        exit_cleanly_on_signals()
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                _started = None
+                tail = log_path.read_text(errors="replace").strip().splitlines()[-5:]
+                raise RuntimeError("`ollama serve` exited at once: " + " | ".join(tail))
+            if ollama_up():
+                return True
+            time.sleep(0.25)
+        stop_started_ollama()
+        raise RuntimeError(f"`ollama serve` did not answer within {timeout:.0f}s (log: {log_path})")
+
+
+def started_ollama() -> bool:
+    return _started is not None and _started.poll() is None
+
+
+def stop_started_ollama() -> None:
+    """Stop the Ollama server this process started, if any. Never touches one started elsewhere."""
+    global _started
+    proc, _started = _started, None
+    if proc is None or proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=5)
 
 
 def backend_label(backend: str) -> str:
@@ -106,6 +232,7 @@ def qwen_llm() -> LLM:
 def live_llms(backend: str) -> tuple[Callable[[], LLM], Callable[[], LLM]]:
     """Factories for the (judgment, writer) models of a live backend."""
     if backend == "qwen":
+        ensure_ollama()
         return qwen_llm, qwen_llm
     if backend == "hosted":
         return judgment_llm, writer_llm

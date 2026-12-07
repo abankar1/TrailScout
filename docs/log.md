@@ -13,6 +13,7 @@ timestamp: "2026-12-06T00:00:00Z"
 
 - Added `run.sh`, a one-command way to set up and run the app; with no arguments it asks what to do.
 - The crew can run on a local Qwen (`qwen3.8:27b` through Ollama) as well as the hosted models, chosen with `--llm`.
+- Ollama runs only when needed: a Qwen plan or recording starts `ollama serve` if nothing is running and stops it on exit, in the CLI, the web UI, the recording script and `run.sh`. A server you started yourself is left alone.
 - Added replay cassettes: crew runs on four demo days recorded with local Qwen, replayed with no model. Replay is now the default planner.
 - Added a local web UI (FastAPI and one HTML page) and a decision tree after every pick, in the UI and the terminal.
 
