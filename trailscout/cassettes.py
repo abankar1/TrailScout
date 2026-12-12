@@ -12,7 +12,7 @@ stores a digest of its request: if the inputs have changed since recording
 notes the drift.
 
 Usage:
-    from trail_scout import cassettes
+    from trailscout import cassettes
     cassettes.list_scenarios()                    # [Scenario(day="2026-12-07", ...), ...]
     tape = cassettes.Cassette.load("2026-12-07")  # replay
     tape = cassettes.Cassette.new("2026-12-07", title="...", recorder="ollama/qwen3.8:27b")

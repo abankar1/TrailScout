@@ -6,9 +6,9 @@ Usage:
 
 from datetime import date, timedelta
 
-from trail_scout import runlog, scoring, tools
-from trail_scout.flow import run_plan
-from trail_scout.models import RunRecord, Trail
+from trailscout import runlog, scoring, tools
+from trailscout.flow import run_plan
+from trailscout.models import RunRecord, Trail
 
 
 def test_mixed_trail_weather_fit_is_half():

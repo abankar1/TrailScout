@@ -6,7 +6,7 @@ used offline, in tests and in CI.
 
 Usage:
     from datetime import date
-    from trail_scout import tools
+    from trailscout import tools
     tools.get_morning_schedule(date(2026, 12, 4))   # events before 12:00
     tools.get_available_time(date(2026, 12, 4))     # Window(start, end, minutes, ...)
     tools.get_demo_trails()                         # 32 Trail objects from data/trails.csv

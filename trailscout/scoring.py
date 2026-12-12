@@ -8,7 +8,7 @@ Each part of the score runs from 0 to 1:
 score = 0.4*duration + 0.25*weather + 0.2*freshness + 0.15*effort (+0.05 favorite)
 
 Usage:
-    from trail_scout import scoring
+    from trailscout import scoring
     rows = scoring.score_trails(trails, target_minutes=45, max_minutes=90,
                                 preference="shaded", effort="easy")
     rows[0]["trail_id"], rows[0]["parts"]

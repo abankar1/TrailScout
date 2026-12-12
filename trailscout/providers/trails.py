@@ -16,7 +16,7 @@ data/trail_prefs.csv (optional) lets you block trails or mark favorites:
     osm:way:12345,block,runs along a road
 
 Usage:
-    from trail_scout.providers.trails import nearby_trails
+    from trailscout.providers.trails import nearby_trails
     trails, source = nearby_trails(location, radius_km=10)
 """
 

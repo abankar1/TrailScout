@@ -1,4 +1,4 @@
-"""Shared data shapes for Trail-Scout.
+"""Shared data shapes for TrailScout.
 
 Plain Python fills every numeric field here: windows, distances, durations,
 weather figures and training load. The crew's agents read these as inputs and
@@ -6,7 +6,7 @@ answer with the three judgment models at the bottom (SessionTarget,
 ConditionsReport, TrailPick).
 
 Usage:
-    from trail_scout.models import Trail
+    from trailscout.models import Trail
     Trail(trail_id="demo:old-mill-path", name="Old Mill Path", length_km=5.0,
           difficulty="Easy", surroundings="shaded")
 """

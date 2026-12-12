@@ -10,7 +10,7 @@ The ranking is recomputed with the target, effort and preference actually
 used, so it is the same arithmetic the trail selector's tool returned.
 
 Usage:
-    from trail_scout.decision_tree import build_tree, render_text
+    from trailscout.decision_tree import build_tree, render_text
     tree = build_tree(state)      # nested dicts, sent to the web UI as JSON
     print(render_text(tree))      # the same tree for the terminal
 """

@@ -36,8 +36,8 @@ try:
 except ImportError:
     pass
 
-from trail_scout.crew import llms  # noqa: E402
-from trail_scout.flow import run_plan  # noqa: E402
+from trailscout.crew import llms  # noqa: E402
+from trailscout.flow import run_plan  # noqa: E402
 
 # Chosen to cover the demo calendar's range: a short window, a cloudy weekday,
 # a sunny weekday and a sunny weekend long run.
@@ -87,7 +87,7 @@ def main() -> int:
 def _retitle(day: str) -> None:
     import json
 
-    from trail_scout.cassettes import Cassette
+    from trailscout.cassettes import Cassette
 
     path = Cassette.path_for(day)
     data = json.loads(path.read_text())

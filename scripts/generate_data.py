@@ -1,4 +1,4 @@
-"""Generate Trail-Scout's demo data: the trails CSV and the weekday calendar template.
+"""Generate TrailScout's demo data: the trails CSV and the weekday calendar template.
 
 The calendar is a weekly template, so it never runs out. Put one-off changes
 under "dated" in data/schedule.json, keyed by YYYY-MM-DD; a dated entry

@@ -8,7 +8,7 @@ Usage:
     python main.py log --trail "Mesa Trail" --minutes 52 --effort easy
     python main.py log --trail demo:old-mill-path --minutes 35 --effort easy --date 2026-12-03
 
-    from trail_scout import runlog
+    from trailscout import runlog
     runs = runlog.read_runs()
     load = runlog.training_load(date.today(), runs)
 """

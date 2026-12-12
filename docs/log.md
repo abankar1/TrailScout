@@ -1,7 +1,7 @@
 ---
 type: Log
 title: Project Log
-description: Chronological history of Trail-Scout, newest first.
+description: Chronological history of TrailScout, newest first.
 tags: [log, history]
 status: active
 timestamp: "2026-12-06T00:00:00Z"

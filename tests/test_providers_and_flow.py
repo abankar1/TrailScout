@@ -8,11 +8,11 @@ from datetime import date
 
 import pytest
 
-from trail_scout import flow as flow_mod
-from trail_scout import tools
-from trail_scout.crew.guardrails import make_pick_guardrail
-from trail_scout.models import TrailPick
-from trail_scout.providers import location, trails, weather
+from trailscout import flow as flow_mod
+from trailscout import tools
+from trailscout.crew.guardrails import make_pick_guardrail
+from trailscout.models import TrailPick
+from trailscout.providers import location, trails, weather
 
 
 def test_geocode_place_with_state(meta):
@@ -51,7 +51,7 @@ def test_overpass_trails_and_cache(isolated, meta):
 
 def test_overpass_busy_server_is_retried(monkeypatch):
     import httpx
-    from trail_scout.providers import http as http_mod
+    from trailscout.providers import http as http_mod
 
     answers = iter([httpx.Response(502, text="at capacity"), httpx.Response(429, text="slow down"),
                     httpx.Response(200, json={"elements": []})])
@@ -105,7 +105,7 @@ def test_guardrail_rejects_unknown_and_overlong_picks():
 
 def test_crew_builds_with_todays_candidates(monkeypatch):
     import json
-    from trail_scout.crew.crew import TrailScoutCrew
+    from trailscout.crew.crew import TrailScoutCrew
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-not-used")
     demo = tools.get_demo_trails()
@@ -204,8 +204,8 @@ def _real_place(monkeypatch, trails_near):
 
 
 def test_no_mapped_trails_means_no_pick_not_demo_trails(isolated, monkeypatch):
-    from trail_scout.decision_tree import build_tree
-    from trail_scout.recommend import format_report, planner_label
+    from trailscout.decision_tree import build_tree
+    from trailscout.recommend import format_report, planner_label
 
     _real_place(monkeypatch, lambda loc, r: ([], "OpenStreetMap (fresh)", 30.0))
     s = flow_mod.run_plan(day=date(2026, 12, 7), near="Marfa, TX", verbose=False)
@@ -236,8 +236,8 @@ def test_widened_search_is_noted(isolated, monkeypatch):
 # --- Checks on the coach's target and the brief's numbers ---------------------
 
 def test_coach_target_must_fit_the_window_and_the_effort():
-    from trail_scout.crew.guardrails import make_target_guardrail
-    from trail_scout.models import SessionTarget
+    from trailscout.crew.guardrails import make_target_guardrail
+    from trailscout.models import SessionTarget
 
     guard = make_target_guardrail(window_minutes=90)
     out = lambda **k: type("O", (), {"pydantic": SessionTarget(rationale="r", **k)})()  # noqa: E731
@@ -250,7 +250,7 @@ def test_coach_target_must_fit_the_window_and_the_effort():
 
 
 def test_brief_numbers_must_come_from_the_plan():
-    from trail_scout.crew.guardrails import make_brief_guardrail, numbers_in, times_in
+    from trailscout.crew.guardrails import make_brief_guardrail, numbers_in, times_in
 
     assert numbers_in("1. Feels −15 to -13 °C, AQI 29, 7.0 km") == {15, 13, 29, 7}     # list marker skipped
     assert times_in("start 06:30, back by 7:24") == {390, 444}
@@ -265,8 +265,8 @@ def test_brief_numbers_must_come_from_the_plan():
 
 
 def test_every_cassette_passes_the_checks_first_time(isolated):
-    from trail_scout import cassettes
-    from trail_scout.crew import crew as crew_mod
+    from trailscout import cassettes
+    from trailscout.crew import crew as crew_mod
 
     made = []
     original = crew_mod.TrailScoutCrew.__init__
@@ -285,8 +285,8 @@ def test_every_cassette_passes_the_checks_first_time(isolated):
 
 
 def test_a_brief_that_keeps_inventing_numbers_is_left_out(isolated, monkeypatch):
-    from trail_scout.crew import crew as crew_mod
-    from trail_scout.recommend import format_report
+    from trailscout.crew import crew as crew_mod
+    from trailscout.recommend import format_report
 
     real = crew_mod.make_brief_guardrail
     monkeypatch.setattr(crew_mod, "make_brief_guardrail",
@@ -300,8 +300,8 @@ def test_a_brief_that_keeps_inventing_numbers_is_left_out(isolated, monkeypatch)
 # --- The runner's own effort, minutes, trail length and window -----------------
 
 def test_own_choices_override_only_what_was_set():
-    from trail_scout import scoring
-    from trail_scout.models import SessionTarget
+    from trailscout import scoring
+    from trailscout.models import SessionTarget
 
     coach = SessionTarget(effort="moderate", target_minutes=60, rationale="load")
     assert scoring.with_request(coach, None, None, 105) is coach
@@ -313,7 +313,7 @@ def test_own_choices_override_only_what_was_set():
 
 
 def test_own_window_and_checks():
-    from trail_scout.models import RunRequest
+    from trailscout.models import RunRequest
 
     w = tools.get_available_time(date(2026, 12, 9))
     own = flow_mod.custom_window(w, RunRequest(start="06:00", end="07:15"))
@@ -328,8 +328,8 @@ def test_own_window_and_checks():
 
 
 def test_rules_plan_follows_own_choices(isolated):
-    from trail_scout.decision_tree import build_tree
-    from trail_scout.models import RunRequest
+    from trailscout.decision_tree import build_tree
+    from trailscout.models import RunRequest
 
     s = flow_mod.run_plan(day=date(2026, 12, 9), offline=True, verbose=False,
                           asked=RunRequest(effort="long", minutes=75, km=9, start="06:00", end="08:00"))
@@ -345,8 +345,8 @@ def test_rules_plan_follows_own_choices(isolated):
 
 
 def test_coach_must_keep_the_runners_choices():
-    from trail_scout.crew.guardrails import make_target_guardrail
-    from trail_scout.models import SessionTarget
+    from trailscout.crew.guardrails import make_target_guardrail
+    from trailscout.models import SessionTarget
 
     guard = make_target_guardrail(window_minutes=105, effort="long", minutes=75)
     out = lambda **k: type("O", (), {"pydantic": SessionTarget(rationale="r", **k)})()  # noqa: E731

@@ -1,4 +1,4 @@
-"""Trail-Scout CLI: suggest a trail for this morning's run.
+"""TrailScout CLI: suggest a trail for this morning's run.
 
 Usage:
     python main.py                          # replay a recorded crew run on demo data (no model, free)
@@ -50,7 +50,7 @@ except ImportError:
 
 
 def list_replays() -> int:
-    from trail_scout.cassettes import list_scenarios
+    from trailscout.cassettes import list_scenarios
 
     scenarios = list_scenarios()
     if not scenarios:
@@ -83,12 +83,12 @@ def choose_replay_day(scenarios, ask=input, out=sys.stderr) -> date | None:
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
-    from trail_scout.cassettes import list_scenarios
-    from trail_scout.decision_tree import build_tree, render_text
-    from trail_scout.flow import check_backend, run_plan
-    from trail_scout.recommend import format_report
+    from trailscout.cassettes import list_scenarios
+    from trailscout.decision_tree import build_tree, render_text
+    from trailscout.flow import check_backend, run_plan
+    from trailscout.recommend import format_report
 
-    from trail_scout.models import RunRequest
+    from trailscout.models import RunRequest
 
     if args.list_replays:
         return list_replays()
@@ -116,18 +116,18 @@ def cmd_plan(args: argparse.Namespace) -> int:
 def cmd_ui(args: argparse.Namespace) -> int:
     import uvicorn
 
-    from trail_scout.crew.llms import exit_cleanly_on_signals
+    from trailscout.crew.llms import exit_cleanly_on_signals
 
     exit_cleanly_on_signals()   # so an Ollama server a Qwen plan started stops with the UI
-    print(f"Trail-Scout UI on http://{args.host}:{args.port}  (Ctrl+C to stop)")
-    uvicorn.run("trail_scout.web.app:app", host=args.host, port=args.port, log_level="warning")
+    print(f"TrailScout UI on http://{args.host}:{args.port}  (Ctrl+C to stop)")
+    uvicorn.run("trailscout.web.app:app", host=args.host, port=args.port, log_level="warning")
     return 0
 
 
 def cmd_log(args: argparse.Namespace) -> int:
-    from trail_scout import runlog, scoring, tools
-    from trail_scout.models import RunRecord
-    from trail_scout.providers.trails import cached_trails
+    from trailscout import runlog, scoring, tools
+    from trailscout.models import RunRecord
+    from trailscout.providers.trails import cached_trails
 
     wanted = args.trail.strip().lower()
     known = tools.get_demo_trails() + cached_trails()
@@ -162,7 +162,7 @@ def _positive(kind):
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="Trail-Scout", description="Morning-run trail planner")
+    parser = argparse.ArgumentParser(prog="TrailScout", description="Morning-run trail planner")
     sub = parser.add_subparsers(dest="command")
 
     parser.add_argument("--date", type=date.fromisoformat, default=None,

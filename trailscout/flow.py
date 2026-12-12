@@ -9,7 +9,7 @@ Every live source has a demo fallback, and each fallback is written to
 state.notes so the report says what happened.
 
 Usage:
-    from trail_scout.flow import run_plan
+    from trailscout.flow import run_plan
     state = run_plan(day=date(2026, 12, 5), near="Boulder, CO", backend="rules")
     state = run_plan(day=date(2026, 12, 7), backend="replay")   # recorded crew, demo data
     state.pick, state.trace

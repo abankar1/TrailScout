@@ -1,14 +1,14 @@
 ---
 type: Runbook
-title: Running and Operating Trail-Scout
-description: Installing Trail-Scout, every CLI option, logging runs, configuration, tests and recorded fixtures, and the daily GitHub Actions workflow.
+title: Running and Operating TrailScout
+description: Installing TrailScout, every CLI option, logging runs, configuration, tests and recorded fixtures, and the daily GitHub Actions workflow.
 resource: main.py
 tags: [cli, setup, testing, ci]
 status: active
 timestamp: "2026-12-06T00:00:00Z"
 ---
 
-# Running and Operating Trail-Scout
+# Running and Operating TrailScout
 
 ## Install
 
@@ -24,7 +24,7 @@ Or let `run.sh` do it: it creates `.venv` with the newest Python from 3.10 to 3.
 - **With no arguments** it asks what to do: plan a run, open the web UI, log a run, record the cassettes, or run the tests. For a plan it asks who should plan it, then the recorded day for replay, or the place, radius and day for the others. It offers to save a new location (and a pasted API key, which is off by default) to the gitignored `.env`, and prints the equivalent command before running it.
 - **With arguments** it passes them to `main.py` (`./run.sh --llm rules --offline`, `./run.sh log ...`, `./run.sh ui`). `./run.sh record` runs `scripts/record_cassettes.py`, and `./run.sh test` runs the test suite.
 
-`requirements.txt` pins `crewai[anthropic]==1.15.44` (which brings `anthropic~=0.73.0`), plus `httpx`, `fastapi` and `uvicorn`; `requirements-dev.txt` adds `pytest`. For the local model, install [Ollama](https://ollama.com) and `ollama pull qwen3.8:27b`. There's no need to keep Ollama running: Trail-Scout starts it for a Qwen run and stops it afterwards ([details](models-and-replay.md#ollama-runs-only-when-needed)).
+`requirements.txt` pins `crewai[anthropic]==1.15.44` (which brings `anthropic~=0.73.0`), plus `httpx`, `fastapi` and `uvicorn`; `requirements-dev.txt` adds `pytest`. For the local model, install [Ollama](https://ollama.com) and `ollama pull qwen3.8:27b`. There's no need to keep Ollama running: TrailScout starts it for a Qwen run and stops it afterwards ([details](models-and-replay.md#ollama-runs-only-when-needed)).
 
 ## Plan a run
 
@@ -108,7 +108,7 @@ The tests also replay every cassette through the real crew, check the decision t
 GitHub turns off scheduled workflows after 60 days without a push. To turn it back on:
 
 ```bash
-gh workflow enable daily-suggestion.yml -R abankar1/Trail-Scout
+gh workflow enable daily-suggestion.yml -R abankar1/TrailScout
 ```
 
 ## Regenerate demo data

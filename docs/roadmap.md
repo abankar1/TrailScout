@@ -1,7 +1,7 @@
 ---
 type: Roadmap
 title: Roadmap
-description: Ideas for extending Trail-Scout, ordered roughly by value for effort, each naming the CrewAI feature it would exercise.
+description: Ideas for extending TrailScout, ordered roughly by value for effort, each naming the CrewAI feature it would exercise.
 tags: [roadmap, ideas]
 status: proposed
 timestamp: "2026-12-05T00:00:00Z"

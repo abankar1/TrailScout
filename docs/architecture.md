@@ -1,8 +1,8 @@
 ---
 type: Architecture
 title: Architecture
-description: How a Trail-Scout plan is made, from the CrewAI Flow's plain-Python data gathering to the crew or the rules path and the printed report.
-resource: trail_scout/flow.py
+description: How a TrailScout plan is made, from the CrewAI Flow's plain-Python data gathering to the crew or the rules path and the printed report.
+resource: trailscout/flow.py
 tags: [architecture, crewai, flow]
 status: active
 timestamp: "2026-12-06T00:00:00Z"
@@ -28,17 +28,17 @@ timestamp: "2026-12-06T00:00:00Z"
 |---|---|
 | `main.py` | CLI: plan (default), `log` and `ui`; loads `.env`; turns CrewAI telemetry off |
 | `run.sh` | Sets up `.venv`; asks what to do when run without arguments |
-| `trail_scout/web/` | FastAPI app and its one HTML page |
-| `trail_scout/cassettes.py` | Recording and replaying the crew's model calls |
-| `trail_scout/decision_tree.py` | The decision tree behind a pick, as data and as text |
-| `trail_scout/flow.py` | `TrailScoutFlow` and `run_plan()` |
-| `trail_scout/crew/` | `crew.py` (`@CrewBase`), `config/agents.yaml`, `config/tasks.yaml`, `tools.py`, `guardrails.py`, `llms.py` (backends) |
-| `trail_scout/scoring.py` | Shared scoring, the rules path's target and weather preference |
-| `trail_scout/recommend.py` | The rules path and the report |
-| `trail_scout/models.py` | Pydantic shapes, including the Flow state `ScoutState` |
-| `trail_scout/tools.py` | Calendar template, free-window rule, demo weather and demo trails |
-| `trail_scout/runlog.py` | Run log and training load |
-| `trail_scout/providers/` | Location, Open-Meteo weather, OpenStreetMap trails, shared HTTP client |
+| `trailscout/web/` | FastAPI app and its one HTML page |
+| `trailscout/cassettes.py` | Recording and replaying the crew's model calls |
+| `trailscout/decision_tree.py` | The decision tree behind a pick, as data and as text |
+| `trailscout/flow.py` | `TrailScoutFlow` and `run_plan()` |
+| `trailscout/crew/` | `crew.py` (`@CrewBase`), `config/agents.yaml`, `config/tasks.yaml`, `tools.py`, `guardrails.py`, `llms.py` (backends) |
+| `trailscout/scoring.py` | Shared scoring, the rules path's target and weather preference |
+| `trailscout/recommend.py` | The rules path and the report |
+| `trailscout/models.py` | Pydantic shapes, including the Flow state `ScoutState` |
+| `trailscout/tools.py` | Calendar template, free-window rule, demo weather and demo trails |
+| `trailscout/runlog.py` | Run log and training load |
+| `trailscout/providers/` | Location, Open-Meteo weather, OpenStreetMap trails, shared HTTP client |
 
 ## Related
 
@@ -47,5 +47,5 @@ timestamp: "2026-12-06T00:00:00Z"
 - [Web UI and Decision Tree](web-ui.md)
 - [Data Sources](data-sources.md)
 - [Scoring](scoring.md)
-- [Running and Operating Trail-Scout](operations.md)
+- [Running and Operating TrailScout](operations.md)
 - [Documentation Index](index.md)

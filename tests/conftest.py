@@ -21,7 +21,7 @@ os.environ.setdefault("CREWAI_DISABLE_TELEMETRY", "true")
 os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
 os.environ.setdefault("OTEL_SDK_DISABLED", "true")
 
-from trail_scout.providers import http  # noqa: E402
+from trailscout.providers import http  # noqa: E402
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

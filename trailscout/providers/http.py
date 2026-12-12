@@ -5,7 +5,7 @@ nothing identifying the user is ever sent. Tests swap the transport so no
 request leaves the machine.
 
 Usage:
-    from trail_scout.providers import http
+    from trailscout.providers import http
     with http.client() as c:
         c.get("https://api.open-meteo.com/v1/forecast", params={...})
     http.set_transport(httpx.MockTransport(handler))   # in tests
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import httpx
 
-USER_AGENT = "trail-scout/0.2"
+USER_AGENT = "TrailScout/0.2"
 _transport: httpx.BaseTransport | None = None
 
 

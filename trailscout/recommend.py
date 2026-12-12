@@ -5,8 +5,8 @@ default weather preference, and the same scoring the crew's tool uses.
 format_report() prints the trace first and the answer last, for either path.
 
 Usage:
-    from trail_scout.flow import run_plan
-    from trail_scout.recommend import format_report
+    from trailscout.flow import run_plan
+    from trailscout.recommend import format_report
     print(format_report(run_plan(day=date.today(), offline=True)))
 """
 
@@ -80,7 +80,7 @@ def planner_label(s: ScoutState) -> str:
 
 
 def format_report(s: ScoutState, verbose: bool = True) -> str:
-    lines = [f"Trail-Scout: morning run plan for {s.day} ({s.location_label})", RULE]
+    lines = [f"TrailScout: morning run plan for {s.day} ({s.location_label})", RULE]
     if verbose:
         w, load = s.window, s.load
         lines.append(f"Planned by {planner_label(s)}.")

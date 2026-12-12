@@ -6,7 +6,7 @@ decimals (about 1 km) before they reach any third-party API, and the label
 shown in reports never contains coordinates.
 
 Usage:
-    from trail_scout.providers.location import resolve
+    from trailscout.providers.location import resolve
     resolve("Boulder, CO")        # geocoded with the Open-Meteo geocoding API
     resolve("40.015,-105.271")    # used as-is, rounded
     search("boul")                # place suggestions for the web UI's Where field

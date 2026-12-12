@@ -6,10 +6,10 @@
   brief_task       (writer model)   -> markdown brief, checked: no number that isn't in the plan
 
 The models come from factories, so the same crew runs on the hosted models, a
-local Qwen or a replay cassette (see llms.py and trail_scout/cassettes.py).
+local Qwen or a replay cassette (see llms.py and trailscout/cassettes.py).
 
 The Flow builds the crew with today's candidates, then calls kickoff() with
-the precomputed facts as inputs (see trail_scout/flow.py).
+the precomputed facts as inputs (see trailscout/flow.py).
 
 Usage:
     crew = TrailScoutCrew(trails=state.trails, load=state.load, window_minutes=90, verbose=True,
@@ -35,7 +35,7 @@ from .tools import ScoreTrailsTool
 
 @CrewBase
 class TrailScoutCrew:
-    """Trail-Scout crew."""
+    """TrailScout crew."""
 
     agents_config = "config/agents.yaml"
     tasks_config = "config/tasks.yaml"

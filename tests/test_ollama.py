@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from trail_scout.crew import llms
+from trailscout.crew import llms
 
 FAKE_OLLAMA = textwrap.dedent('''\
     #!{python}
@@ -121,7 +121,7 @@ def test_sigterm_still_stops_the_server_it_started(fake_ollama):
     script = textwrap.dedent(f'''\
         import os, signal, sys
         sys.path.insert(0, {os.getcwd()!r})
-        from trail_scout.crew import llms
+        from trailscout.crew import llms
         llms.ollama_binary = lambda: {str(fake_ollama)!r}
         llms.ensure_ollama(timeout=20)
         print(llms._started.pid, flush=True)

@@ -2,7 +2,7 @@
 
   replay  recorded answers from a cassette (data/cassettes/); no model, free (default)
   qwen    a local Qwen model through Ollama; free, needs Ollama installed and the model pulled.
-          If Ollama isn't running, Trail-Scout starts `ollama serve` for the run and stops it
+          If Ollama isn't running, TrailScout starts `ollama serve` for the run and stops it
           when the process exits (a server you started yourself is left alone).
   hosted  the hosted model API (claude-opus-5-5 + claude-haiku-5-5); needs ANTHROPIC_API_KEY
   rules   no crew at all: the deterministic rules path (handled by the Flow)

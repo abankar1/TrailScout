@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trail-Scout</title>
+<title>TrailScout</title>
 <style>
   :root {
     --bg: #f6f5f1; --card: #ffffff; --ink: #23231f; --muted: #6b6a63; --line: #dddbd2;
@@ -91,7 +91,7 @@
 </style>
 </head>
 <body>
-<header><h1>Trail-Scout</h1><span>Morning trail-run planner: four agents, or the rules</span></header>
+<header><h1>TrailScout</h1><span>Morning trail-run planner: four agents, or the rules</span></header>
 <main>
   <section>
     <form id="plan-form" class="card" novalidate>
@@ -428,7 +428,7 @@ $("log-form").addEventListener("submit", async (e) => {
   $("log-ok").textContent = data.message + (data.known_trail ? "" : " (stored as a custom trail)");
 });
 
-loadOptions().catch(() => { $("planners").textContent = "Could not reach the Trail-Scout server."; });
+loadOptions().catch(() => { $("planners").textContent = "Could not reach the TrailScout server."; });
 </script>
 </body>
 </html>
