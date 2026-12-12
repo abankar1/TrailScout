@@ -65,6 +65,10 @@ button.link { background: none; border: 0; color: var(--accent); padding: 0; mar
 
 /* Results */
 .progress { display: flex; align-items: center; gap: 8px; }
+.progress #plan-stop { margin-left: auto; }
+.notice { color: var(--muted); font-size: 13px; }
+.notice:empty { display: none; }
+.kept { font-size: 13px; }
 .pick-name { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
 .pick-name a { color: var(--ink); text-decoration-color: var(--line); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
@@ -198,6 +202,7 @@ footer a { color: var(--muted); }
 .planner-note { margin: 10px auto 0; min-height: 1.5em; font-size: 13.5px; color: rgba(255, 255, 255, .85); }   /* one line, kept even when empty */
 .more.off { opacity: .5; }
 .hero .error { color: #ffd2c2; font-size: 14px; font-weight: 600; }
+.hero .notice { color: rgba(255, 255, 255, .92); font-size: 14px; }
 
 .more { margin: 16px auto 0; max-width: 1000px; display: grid; grid-template-columns: 3fr 2fr; gap: 26px; text-align: left;
   background: var(--card); color: var(--ink); border-radius: 18px; padding: 20px 24px; box-shadow: 0 16px 40px rgba(0, 0, 0, .22); }

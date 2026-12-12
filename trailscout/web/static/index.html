@@ -74,6 +74,7 @@
         </div>
         <p class="planner-note" id="planner-note" aria-live="polite"></p>
         <div class="error center" id="plan-error" role="alert"></div>
+      <div class="notice center" id="plan-notice" role="status"></div>
 
         <div id="more" class="more hidden">
           <div class="group">
@@ -146,7 +147,8 @@
   </section>
 
   <section id="results" class="results" aria-live="polite">
-    <div class="card progress hidden" id="progress"><span class="spinner"></span><span id="progress-text">Planning…</span></div>
+    <div class="card progress hidden" id="progress"><span class="spinner"></span><span id="progress-text">Planning…</span>
+      <button type="button" class="link" id="plan-stop" title="Stop this plan (Esc)">Stop</button></div>
     <div id="output" class="hidden">
       <div class="card" id="pick-card"></div>
       <div class="card" id="brief-card"><h2>Brief</h2><div class="brief" id="brief"></div></div>

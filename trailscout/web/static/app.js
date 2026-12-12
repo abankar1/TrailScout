@@ -2,12 +2,14 @@
 // TrailScout page: the plan form, calendar import, the browser's run log and the results.
 // A plan is for a run or a hike (walking pace). On the public site everything a visitor saves
 // (runs and hikes, calendar busy times, last choices) stays in this browser's localStorage and
-// is sent only with the plan it's used for.
+// is sent only with the plan it's used for. Plans the agents made are kept there too, for
+// PLAN_KEEP_H hours, so the same search again shows at once.
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-const KEYS = {runs: "trailscout.runs", calendar: "trailscout.calendar", agent: "trailscout.agent", choices: "trailscout.choices"};
+const KEYS = {runs: "trailscout.runs", calendar: "trailscout.calendar", agent: "trailscout.agent", choices: "trailscout.choices",
+  plans: "trailscout.plans"};
 const DEMO = "Demo data (no location)";
 const SAVED = "Your saved location";
 const COORDS = /^\s*-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?\s*$/;
@@ -40,6 +42,7 @@ function scrollMotion() {
 
 function showError(text) {
   $("plan-error").textContent = text;
+  $("plan-notice").textContent = "";
   if (text) $("plan-error").scrollIntoView({behavior: scrollMotion(), block: "nearest"});
 }
 
@@ -331,6 +334,7 @@ async function importSample() {
 
 function removeCalendar() {
   store.drop(KEYS.calendar);
+  store.drop(KEYS.plans);             // kept plans were made from it
   if (opts.public) { fillDefaultTimes(); saveChoices(); }
   showCalendar();
 }
@@ -407,6 +411,34 @@ const WORKING = {
   qwen: "The agents are planning on this computer (a few minutes)",
 };
 
+// ---------- plans kept in this browser ----------
+// The agents take a minute or more, so the same search again (same place, day, choices,
+// calendar and logged runs) shows the plan they made, at once. Kept a few hours, since the
+// forecast moves; "Plan again" asks the agents afresh. The rules are instant: never kept.
+const PLAN_KEEP_H = 3;
+const MAX_KEPT_PLANS = 8;
+const KEPT_BACKENDS = ["hosted", "qwen"];
+
+function planKey(body) {
+  const {passphrase, ...rest} = body;     // the passphrase doesn't change the plan
+  return JSON.stringify(rest);
+}
+function keptPlans() {
+  const now = Date.now();
+  return store.get(KEYS.plans, []).filter((p) => p && p.key && now - p.at < PLAN_KEEP_H * 3600e3);
+}
+function keptPlan(body) {
+  if (!KEPT_BACKENDS.includes(body.backend)) return null;
+  const key = planKey(body);
+  return keptPlans().find((p) => p.key === key) || null;
+}
+function keepPlan(body, result) {
+  if (!KEPT_BACKENDS.includes(body.backend) || result.path !== "crew") return;   // not a fallback to the rules
+  const key = planKey(body);
+  const plans = [{key, at: Date.now(), result}, ...keptPlans().filter((p) => p.key !== key)];
+  store.set(KEYS.plans, plans.slice(0, MAX_KEPT_PLANS));
+}
+
 function setBusy(busy, backend) {
   $("plan-btn").disabled = busy;
   $("progress").classList.toggle("hidden", !busy);
@@ -416,22 +448,28 @@ function setBusy(busy, backend) {
   $("progress").scrollIntoView({behavior: scrollMotion(), block: "nearest"});
 }
 
+// What the plan is doing now (finding trails, which agent is working) and for how long.
 function progress(job, backend) {
   if (job.status === "queued") {
     $("progress-text").textContent = job.position ? `Waiting for a free planner (${job.position} ahead)…` : "Starting…";
   } else {
-    const base = WORKING[backend] || "Planning";
-    $("progress-text").textContent = base.endsWith("…") ? base : `${base}… ${job.elapsed_s} s`;
+    const stage = (job.stage || WORKING[backend] || "Planning").replace(/…$/, "");
+    $("progress-text").textContent = `${stage}… ${job.elapsed_s} s`;
   }
 }
 
-async function poll(job, backend) {
+let active = null;   // the plan being waited for: {job, stopped}
+
+// The plan, or null once it's stopped.
+async function poll(run, backend) {
   const slow = backend === "hosted" || backend === "qwen";
   const started = Date.now();
   for (;;) {
-    await sleep(slow ? 1500 : 600);
-    const res = await fetch(`/api/plan/${encodeURIComponent(job)}`);
+    await sleep(slow ? 1000 : 600);
+    if (run.stopped) return null;
+    const res = await fetch(`/api/plan/${encodeURIComponent(run.job)}`);
     const data = await res.json();
+    if (run.stopped || data.status === "stopped") return null;
     if (!res.ok) throw new Error(detail(data));
     if (data.status === "done") return data.result;
     if (data.status === "error") throw new Error(data.error || "Something went wrong while planning.");
@@ -440,8 +478,31 @@ async function poll(job, backend) {
   }
 }
 
-async function runPlan(body) {
+function stopJob(job) {
+  post(`/api/plan/${encodeURIComponent(job)}/stop`, {}).catch(() => { /* it ends on its own */ });
+}
+
+// Stop at once on the page; the server ends the plan at its next step.
+function stopPlan() {
+  const run = active;
+  if (!run) return;
+  run.stopped = true;
+  active = null;
+  setBusy(false);
+  if (run.job) stopJob(run.job);
+  if ($("output").classList.contains("hidden")) $("placeholder").classList.remove("hidden");
+  $("plan-notice").textContent = "Stopped. Change anything you like and plan again.";
+}
+
+async function runPlan(body, {fresh = false} = {}) {
   showError("");
+  const kept = fresh ? null : keptPlan(body);
+  if (kept) {
+    render(kept.result, "", {at: kept.at, body});
+    return;
+  }
+  const run = {job: null, stopped: false};
+  active = run;
   setBusy(true, body.backend);
   let note = "";
   try {
@@ -456,13 +517,22 @@ async function runPlan(body) {
       data = await res.json();
     }
     if (!res.ok) throw new Error(detail(data));
-    render(await poll(data.job, body.backend), note);
+    run.job = data.job;
+    if (run.stopped) return stopJob(run.job);           // Stop was pressed before the plan started
+    const result = await poll(run, body.backend);
+    if (!result) return;
+    keepPlan(body, result);
+    render(result, note);
   } catch (err) {
+    if (run.stopped) return;
     showError(err.message || "Could not reach TrailScout. Check your connection and try again.");
     if (!$("output").classList.contains("hidden")) return;
     $("placeholder").classList.remove("hidden");
   } finally {
-    setBusy(false);
+    if (active === run) {
+      active = null;
+      setBusy(false);
+    }
   }
 }
 
@@ -541,10 +611,14 @@ function effortLine(t, hike) {
   return `Effort <strong>${esc(t.effort)}</strong>, about ${esc(t.target_minutes)} min.`;
 }
 
-function render(r, note = "") {
+// kept: {at, body} when the plan was kept in this browser from an earlier, identical search.
+function render(r, note = "", kept = null) {
   const w = r.window;
   const hike = r.activity === "hike";
-  const head = `<p class="muted">${esc(niceDay(r.day))} · ${esc(r.location_label)} · planned by ${esc(r.planner)}</p>`;
+  const made = kept && new Date(kept.at).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"});
+  const head = `<p class="muted">${esc(niceDay(r.day))} · ${esc(r.location_label)} · planned by ${esc(r.planner)}</p>`
+    + (kept ? `<p class="muted kept">The same search as at ${esc(made)}, so this is that plan.
+      <button type="button" class="link" id="plan-again">Plan again</button></p>` : "");
   const notes = [note, ...r.notes].filter(Boolean).map((n) => `<p class="note">Note: ${esc(n)}</p>`).join("");
   if (!r.pick && r.no_trails) {
     const choices = r.asked && ["km", "difficulty", "shape", "surroundings"].some((k) => r.asked[k]);
@@ -573,6 +647,7 @@ function render(r, note = "") {
   $("brief-card").classList.toggle("hidden", !r.brief);
   $("brief").innerHTML = miniMarkdown(r.brief);
   $("report").textContent = r.report;
+  if (kept) $("plan-again").addEventListener("click", () => runPlan(kept.body, {fresh: true}));
   $("placeholder").classList.add("hidden");
   $("output").classList.remove("hidden");
   $("results").scrollIntoView({behavior: scrollMotion(), block: "start"});   // after drawing, so there's room to scroll
@@ -693,6 +768,7 @@ $("log-form").addEventListener("submit", async (e) => {
 $("runs-clear").addEventListener("click", () => {
   if (!window.confirm("Delete the runs and hikes saved in this browser? This can't be undone.")) return;
   store.drop(KEYS.runs);
+  store.drop(KEYS.plans);             // kept plans were made from them
   showRuns();
   $("log-ok").textContent = "Your saved runs and hikes are deleted.";
 });
@@ -701,6 +777,8 @@ $("runs-clear").addEventListener("click", () => {
 $("calendar-file").addEventListener("change", (e) => importCalendar([...e.target.files]));
 $("calendar-clear").addEventListener("click", removeCalendar);
 $("calendar-sample").addEventListener("click", importSample);
+$("plan-stop").addEventListener("click", stopPlan);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && active && !e.defaultPrevented) stopPlan(); });   // not when Esc closed the place list
 $("day").addEventListener("change", showCalendar);
 $("activity").addEventListener("change", changeActivity);
 document.querySelectorAll(".seg-btn").forEach((b) => b.addEventListener("click", () => {
