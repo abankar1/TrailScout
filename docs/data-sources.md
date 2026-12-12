@@ -5,7 +5,7 @@ description: Where TrailScout's location, weather, trails, calendar and training
 resource: trailscout/providers/
 tags: [open-meteo, openstreetmap, overpass, data]
 status: active
-timestamp: "2026-12-05T00:00:00Z"
+timestamp: "2026-12-12T00:00:00Z"
 ---
 
 # Data Sources
@@ -15,10 +15,10 @@ timestamp: "2026-12-05T00:00:00Z"
 | Location | `TRAIL_SCOUT_LOCATION` or `--near`, geocoded by Open-Meteo | none: without one, the plan uses demo data |
 | Weather, sunrise, air quality, recent rain | Open-Meteo forecast and air-quality APIs | mock condition from a hash of the date |
 | Trails | OpenStreetMap via the Overpass API, plus Open-Meteo elevation | `data/trails.csv`, 32 fictional trails |
-| Calendar | `data/schedule.json` | same |
+| Calendar | `data/schedule.json`, or a calendar file you import (web UI, `--calendar`), such as the sample `data/sample-calendar.ics` | `data/schedule.json` |
 | Training load | `data/run_log.csv` | a synthetic two-week history |
 
-All live APIs are free and need no key. Requests share one client (`trailscout/providers/http.py`) that sends a generic `TrailScout/0.2` User-Agent and nothing that identifies you.
+All live APIs are free and need no key. Requests share one client (`trailscout/providers/http.py`) that sends a generic `TrailScout/0.3 (+https://trailscout.fyi)` User-Agent and nothing that identifies you.
 
 ## Location
 
@@ -26,7 +26,7 @@ A value like `40.015,-105.271` is used directly. A place name like `Boulder, CO`
 
 ## Weather (Open-Meteo)
 
-One forecast call covers the two days before the run and the run day: hourly temperature, feels-like, rain chance, rain, wind, UV, cloud cover and daylight, plus daily sunrise and sunset. The hours that overlap the free window are summarized into a `WeatherSummary`. Rain before the window start becomes "rain in the last 48 h". A second call gets the US AQI for the window; if it fails, the AQI is just left empty.
+One forecast call covers the plan day and the two days before it: hourly temperature, feels-like, rain chance, rain, wind, UV, cloud cover and daylight, plus daily sunrise and sunset. The hours that overlap the free window are summarized into a `WeatherSummary`. Rain before the window start becomes "rain in the last 48 h". A second call gets the US AQI for the window; if it fails, the AQI is just left empty.
 
 Average cloud cover also sets the old three-way condition used by the rules path: under 35% is Sunny, over 70% is Cloudy, anything between is Shaded.
 
@@ -47,13 +47,16 @@ From those, plain Python builds up to 40 candidates, nearest first:
 
 Overpass is slow (often 30 to 60 seconds) and often busy, so TrailScout:
 
-- caches the result per rounded location and radius for 7 days in `data/cache/`, and an empty result ("no trails here") for 1 day, so a place is re-checked soon
+- caches the result per rounded location and radius in `data/cache/`. Mapped trails barely change, so a place's trails are kept 6 months (182 days). An empty result ("no trails here") is kept 30 days, so a place is re-checked as trails get mapped there.
+- caps the cache at 100 MB (`TRAIL_SCOUT_CACHE_MAX_MB`). A place is one file of at most 40 trails, about 9 KB, so 100 MB holds roughly 11,000 places. After each new place is saved, the places used least recently are dropped until the cache fits. A cache hit counts as a use; the file's age still dates from when it was fetched.
 - retries a busy server (429, 502, 503, 504) after 5 and then 15 seconds, then tries the mirror at `overpass.private.coffee`
 - falls back to an expired cache when every server fails
 
 **Widening.** Small towns often have no mapped trails within 6 km. When the asked radius finds none, TrailScout searches 15 km and then 30 km, and notes the widening in the report.
 
 **Real places get real trails or none.** If nothing is mapped within 30 km, or Overpass can't be reached and nothing is cached, the plan says so and suggests no trail. It does not show the fictional demo trails, because they would read like real trails at that place. Demo trails are used only when there is no location: demo mode, `--offline`, replay, or a place that can't be found.
+
+Runs and hikes use the same trails, live or demo; difficulty sets the running or walking pace on each ([scoring.md](scoring.md)). The demo list was a hiking list from the start: the header of `data/trails.csv` reads `Hike Name,Length (km),Strenuous Level,Surrounding Type`.
 
 `TRAIL_SCOUT_OVERPASS_URL` replaces the endpoint list (comma-separated).
 
@@ -71,18 +74,38 @@ Blocked trails are removed. Favorites get a small score bonus.
 
 ## Calendar
 
-`data/schedule.json` holds a weekly template (`Mon` to `Sun`) and optional dated overrides keyed by `YYYY-MM-DD`; a dated entry replaces that day's events, and an empty list means a free morning. `scripts/generate_data.py` rewrites the demo template: stand-ups at 09:00 (Mon, Wed) or 09:45 (Tue, Thu), an 08:30 one-on-one on Friday, and an 11:30 brunch at weekends. A real calendar feed is on the [roadmap](roadmap.md).
+`data/schedule.json` holds a weekly template (`Mon` to `Sun`) and optional dated overrides keyed by `YYYY-MM-DD`; a dated entry replaces that day's events, and an empty list means a free morning. `scripts/generate_data.py` rewrites the demo template: stand-ups at 09:00 (Mon, Wed) or 09:45 (Tue, Thu), an 08:30 one-on-one on Friday, and an 11:30 brunch at weekends. Instead, you can import your own calendar file, in the web UI or with `--calendar`. Only its busy times before noon are used, with the same window rule ([web-ui.md](web-ui.md#calendar-import)). A live calendar feed is on the [roadmap](roadmap.md).
 
-The free window runs from 06:30 to 45 minutes before the first morning event, and never past 10:00.
+`data/sample-calendar.ics` is a made-up calendar to try that with, from 1 December 2026 to 31 December 2027. `scripts/sample_calendar.py` writes it, for another year if you give one. Its times are floating, with no time zone, so they read the same wherever it's imported.
+
+| | In the sample calendar |
+|---|---|
+| Weekdays | A 09:15 stand-up; Monday planning at 09:30; a Friday 1:1 at 08:45; a design review every other Wednesday at 10:00; an all-hands on the first Tuesday at 08:00; a quarterly planning morning |
+| Family | School drop-off at 08:00 on Tuesdays and Thursdays in term; Saturday soccer at 09:00 in spring and autumn |
+| Changes | The 1:1 moved to a Thursday once and cancelled once; meetings skip holidays, a May conference and a two-week July vacation |
+| One-offs | A team breakfast, a dentist, a car service, an annual physical, a parent-teacher conference, early flights |
+| Skipped by an import | All-day holidays and trips, a Sunday farmers market marked free, a Wednesday afternoon meeting |
+
+With the window rule that gives about two hours on Mondays and Wednesdays, 45 minutes on Tuesdays and Thursdays, 90 minutes on Fridays and long weekend mornings. Three mornings in the year leave no time to run.
+
+The free window runs from 06:30 to 45 minutes before the first morning event, and never past 10:00. Hikes use the same rule.
 
 ## Training load
 
-`python main.py log` appends to `data/run_log.csv` (date, trail_id, trail_name, km, minutes, effort, notes). The training load counts only runs before the planned day: runs, km and minutes over 7 days, km over 14 days, days since the last run, the last long run and the last hard-or-long run, and how many days ago each trail was run in the last 14 days. With an empty log, a synthetic history ending the day before is generated, so demo plans never go stale.
+`python main.py log` and the log form in the local web UI append to `data/run_log.csv` (date, trail_id, trail_name, km, minutes, effort, notes, activity). The `activity` column is `run` or `hike` (`log --hike`, or the form's Activity choice). When no distance is given, a known trail's distance is estimated from the minutes, at that activity's pace. A log from before hikes has no `activity` column and reads as all runs. The next entry adds the column, rewriting the file once: every older row gets `run`, and every other column and cell is kept. The new file replaces the old one from a temporary file beside it, with the same permissions, through a symlink to its target, and with a byte-order mark if it had one. If the file's first line isn't the log's header, nothing is written, and `log` (or the web UI) says so. A blank activity reads as a run, a row with extra cells is read without them, and a byte-order mark at the start (Excel's "CSV UTF-8") is skipped.
+
+The training load counts the runs and hikes before the planned day, separately. The run fields count runs only: runs, km and minutes over 7 days, km over 14 days, and days since the last run, the last long run and the last hard-or-long run. The hike fields count hikes the same way, without the 14-day km: `hikes_7d`, `hike_km_7d`, `hike_minutes_7d`, `days_since_last_hike`, `days_since_long_hike` and `days_since_hard_hike`. Both go into how many days ago each trail was run or hiked in the last 14 days, and into the last five entries (`last_runs`). The rules count them together, except that a hike's weekend rule looks only at long hikes ([scoring.md](scoring.md#the-rules-path)).
+
+The coach reads the load as JSON. For a log of runs only, the JSON has no hike fields and no `activity` keys, exactly as before hikes existed. A replay always uses the synthetic history of runs, never your run log, so it still sends the bytes its cassette was recorded with. Once any hike is logged, the hike fields appear and every `last_runs` entry gives its `activity`. A hike plan's coach always sees the hike fields and every entry's `activity`.
+
+With an empty log, a synthetic history of runs ending the day before is generated, so demo plans never go stale. On the public website, the visitor's own runs and hikes are used instead. The browser keeps them in localStorage (`trailscout.runs`) and sends the last 60 days with each plan; a hike entry carries `"activity": "hike"`, and a run leaves it out. The load's source then reads "runs logged in this browser", "hikes logged in this browser" or "runs and hikes logged in this browser". With none, the load is empty and the plan says so: the source reads "no runs logged in this browser yet" for a run plan and "nothing logged in this browser yet" for a hike plan.
 
 ## Related
 
 - [Architecture](architecture.md)
 - [Scoring](scoring.md)
 - [Privacy](privacy.md)
+- [Web UI and Decision Tree](web-ui.md)
 - [Running and Operating TrailScout](operations.md)
+- [Roadmap](roadmap.md)
 - [Documentation Index](index.md)

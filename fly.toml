@@ -1,0 +1,36 @@
+# Fly.io settings for the public website, trailscout.fyi. Steps: docs/hosting.md.
+# One machine: plans, limits and the daily agent cap live on it, and its volume
+# keeps the trail cache and the cap's count across restarts.
+app = "trailscout"            # if the name is taken: pick another and change it here
+primary_region = "iad"
+
+[env]
+  TRAIL_SCOUT_CLIENT_IP_HEADER = "Fly-Client-IP"
+  TRAIL_SCOUT_AGENT_DAILY_CAP = "100"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"   # sleeps when nobody is using it; the next visit wakes it in a few seconds
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 40
+    hard_limit = 60
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[mounts]
+  source = "trailscout_data"
+  destination = "/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
