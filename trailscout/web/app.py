@@ -213,8 +213,8 @@ def _default_backend(cfg: settings.Settings, agent_mode: dict | None = None) -> 
 
 
 def _agent_mode(cfg: settings.Settings) -> dict:
-    """What the public page says about agent mode: the four agents on the hosted model."""
-    judge, _writer = llms.model_names()
+    """What the public page says about agent mode: the four agents on the hosted model,
+    which the page doesn't name."""
     left = max(0, cfg.agent_daily_cap - HOSTED.used())
     available = llms.has_api_key() and cfg.agent_daily_cap > 0
     if not available:
@@ -222,13 +222,12 @@ def _agent_mode(cfg: settings.Settings) -> dict:
     elif not left:
         why = "Today's agent-mode plans are used up, so the rules plan. Agent mode is back at midnight UTC."
     else:
-        why = f"Four agents on {judge} weigh your training, the weather and the trails. About a minute."
+        why = "Four agents weigh your training, the weather and the trails. About a minute."
     return {
         "available": available,
         "used_up": available and not left,
         "passphrase": bool(cfg.passphrase),
         "left_today": left if available else 0,
-        "model": judge,
         "why": why,
     }
 
@@ -285,11 +284,11 @@ def options() -> dict:
             {"id": "replay", "label": "Replay cassette", "available": bool(scenarios),
              "why": "The four agents' recorded answers on a made-up demo day: instant, no model." if scenarios
              else "No cassettes yet: run scripts/record_cassettes.py."},
-            {"id": "qwen", "label": "Local Qwen", "available": qwen_ok,
-             "why": f"The four agents on {llms.qwen_model()} through Ollama, on this computer: free, a few minutes a plan."
+            {"id": "qwen", "label": "Local model", "available": qwen_ok,
+             "why": "The four agents on a model on this computer: free, a few minutes a plan."
              if qwen_ok else qwen_why},
-            {"id": "hosted", "label": "Hosted models", "available": llms.has_api_key(),
-             "why": f"The four agents on the {llms.backend_label('hosted')}: under a cent a plan."
+            {"id": "hosted", "label": "Hosted model", "available": llms.has_api_key(),
+             "why": "The four agents on a hosted model: under a cent a plan, about a minute."
              if llms.has_api_key() else "Set ANTHROPIC_API_KEY in config.json."},
             {"id": "rules", "label": "Rules", "available": True,
              "why": "No agents: plain scoring picks the trail at once, free."},
@@ -340,7 +339,7 @@ def _result(s: ScoutState) -> dict:
         "activity": s.activity,
         "path": s.path,
         "backend": s.backend,
-        "planner": planner_label(s),
+        "planner": planner_label(s, plain=True),     # the page doesn't name the models
         "location_label": s.location_label,
         "window": s.window.model_dump() if s.window else None,
         "weather": s.weather.model_dump() if s.weather else None,
@@ -356,7 +355,7 @@ def _result(s: ScoutState) -> dict:
         "no_trails": s.no_trails,
         "asked": s.asked.model_dump(exclude_none=True),
         "token_usage": s.token_usage,
-        "report": format_report(s),
+        "report": format_report(s, plain=True),
         "tree": build_tree(s) if s.window else None,
     }
 

@@ -73,9 +73,12 @@ def _trail_line(s: ScoutState, trail_id: str) -> str:
             f"(~{scoring.estimate_minutes(t, s.activity)} min)")
 
 
-def planner_label(s: ScoutState) -> str:
-    """Who made the plan, in words: the crew and its models, or the rules."""
+def planner_label(s: ScoutState, plain: bool = False) -> str:
+    """Who made the plan, in words: the crew and its models, or the rules. plain leaves the
+    models out, for the web page."""
     if s.path == "crew":
+        if plain:
+            return "the agents, replayed from a recording" if s.backend == "replay" else "the agents"
         return f"the crew, from {s.model_label}" if s.backend == "replay" else f"the crew on {s.model_label}"
     if s.path == "no_fit":
         return "nobody: no suitable trail" if s.no_trails else "nobody: no trail fits the window"
@@ -93,12 +96,12 @@ def load_text(s: ScoutState) -> str:
     return f"{runs}; {hikes}" if hikes else runs
 
 
-def format_report(s: ScoutState, verbose: bool = True) -> str:
+def format_report(s: ScoutState, verbose: bool = True, plain: bool = False) -> str:
     hike = s.activity == "hike"
     lines = [f"TrailScout: morning {'hike' if hike else 'run'} plan for {s.day} ({s.location_label})", RULE]
     if verbose:
         w, load = s.window, s.load
-        lines.append(f"Planned by {planner_label(s)}.")
+        lines.append(f"Planned by {planner_label(s, plain)}.")
         lines.append("How this suggestion was made:")
         if s.busy is not None:
             lines.append(f"Step 1/5  Your calendar: {len(w.events)} busy time(s) before 12:00.")

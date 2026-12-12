@@ -404,7 +404,7 @@ const WORKING = {
   rules: "Checking the forecast and nearby trails…",
   replay: "Replaying the recorded agents…",
   hosted: "The agents are planning",
-  qwen: "Local Qwen is planning (a few minutes)",
+  qwen: "The agents are planning on this computer (a few minutes)",
 };
 
 function setBusy(busy, backend) {
