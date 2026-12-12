@@ -9,7 +9,8 @@
                          nothing is stored, the browser keeps the answer
   GET  /api/sample-calendar  the made-up data/sample-calendar.ics, to try an import (local only)
   POST /api/plan         start a plan; returns a job id (202)
-  GET  /api/plan/{job}   the job's status, and the plan once it's done
+  GET  /api/plan/{job}   the job's status and stage, and the plan once it's done
+  POST /api/plan/{job}/stop  stop a plan: a waiting one at once, a running one at its next stage
   POST /api/log          record a run you did (public site: checks it and hands it back
                          for the browser to keep; nothing is stored on the server)
 
@@ -489,11 +490,23 @@ async def plan_status(job_id: str) -> dict:
     out = {"job": job.id, "status": job.status, "elapsed_s": round((job.finished or time.time()) - job.created)}
     if job.status == "queued":
         out["position"] = JOBS.position(job)
+    elif job.status == "running":
+        out["stage"] = job.tracker.stage
     elif job.status == "done":
         out["result"] = job.result
     elif job.status == "error":
         out["error"] = job.error
     return out
+
+
+@app.post("/api/plan/{job_id}/stop")
+def stop_plan(job_id: str) -> dict:
+    """Stop a plan the runner no longer wants. The id is the secret: only the page that
+    started the plan knows it."""
+    job = JOBS.stop(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="That plan has expired.")
+    return {"job": job.id, "status": "stopping" if job.status == "running" else job.status}
 
 
 @app.post("/api/log")
