@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · TrailScout</title>
+<meta name="description" content="What TrailScout keeps, what it sends to other services, and what stays in your browser.">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header><a class="brand" href="/">TrailScout</a><span class="tagline">Plan a morning trail run or hike</span></header>
+<article class="page">
+  <h1>Privacy</h1>
+  <p>TrailScout has no accounts, cookies, analytics or ads.</p>
+
+  <h2>What stays in your browser</h2>
+  <p>The runs and hikes you log, the busy times from a calendar you import, your last choices and the agent mode
+    setting are kept in your browser's local storage on this device. TrailScout's server doesn't keep them.
+    Remove them with the buttons on the page, or by clearing this site's data in your browser.</p>
+
+  <h2>What the server receives</h2>
+  <p>When you plan, the page sends the place, day, times and choices you entered, the runs and hikes you
+    logged in the last 60 days, and your calendar's busy times for that day. The server uses them to make that one
+    plan. The finished plan is held in memory for up to 15 minutes so the page can fetch it, then deleted.</p>
+  <p>When you log a run or hike, the page sends that entry, notes included, so the server can check it and
+    estimate the distance. The server sends it back for your browser to keep and keeps none of it.</p>
+  <p>When you import a calendar, your browser first removes event names, places, notes, guests and links,
+    so only times and repeat rules are sent. The server works out your busy mornings for the next two
+    weeks, sends them back to your browser and keeps nothing.</p>
+  <p>The server's log records the kind of request, the page, the result code and how long it took. It
+    doesn't record your IP address or what you typed. If a plan fails, it also records the kind of error and
+    where in the code it happened. To limit how often one connection can plan, the
+    server holds your IP address in memory (never on disk) until your allowance refills, at most half an hour.</p>
+
+  <h2>Other services</h2>
+  <ul>
+    <li>Open-Meteo receives the text you type in the Where field (to suggest places), the location
+      rounded to about 1 km and the day (for the forecast), and points along nearby trails (for their
+      climb).</li>
+    <li>The OpenStreetMap Overpass API receives an area around the rounded location, to find trails.</li>
+    <li>In agent mode, the facts for that plan (place name, whether it's a run or a hike, your window and
+      that morning's busy times, any effort, minutes or length you chose, the forecast, your recent runs and
+      hikes as totals plus the last five without notes, and the candidate trails) go to the hosted model's API
+      (claude-haiku-5-5), which answers with the decisions.</li>
+    <li>The site runs on Fly.io, whose network sees your IP address as it passes on each request.
+      Cloudflare answers the DNS lookups for trailscout.fyi.</li>
+  </ul>
+
+  <h2>Questions</h2>
+  <p>Open an issue on <a href="https://github.com/abankar1/TrailScout/issues">GitHub</a>.</p>
+</article>
+<footer>
+  <a href="/">Plan a run or hike</a><a href="/about">About</a><a href="https://github.com/abankar1/TrailScout">Source code</a>
+</footer>
+</body>
+</html>

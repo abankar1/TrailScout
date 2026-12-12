@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About TrailScout</title>
+<meta name="description" content="How TrailScout picks a trail for your morning run or hike, and where its data comes from.">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header><a class="brand" href="/">TrailScout</a><span class="tagline">Plan a morning trail run or hike</span></header>
+<article class="page">
+  <h1>About TrailScout</h1>
+  <p>TrailScout suggests a trail for a morning run or hike. You say whether you'll run or hike, where and
+    when, and what kind of outing you'd like. It checks the forecast for that window and the trails mapped
+    nearby, weighs how you've been running and hiking lately, and suggests up to five trails with the
+    reasons for its pick. A hike plans at walking pace (about 3 to 5 km an hour, slower on steep trails), so
+    the same window fits shorter trails.</p>
+
+  <h2>How it decides</h2>
+  <ul>
+    <li><strong>Agent mode on:</strong> four agents work it out on a hosted model (claude-haiku-5-5). A coach
+      picks the effort and time from your recent runs and hikes, a conditions analyst reads the forecast, a trail
+      selector scores the trails and picks one, and a writer explains the plan. Code checks every answer:
+      the trail must be a real candidate and every number in the brief must come from the data.</li>
+    <li><strong>Agent mode off:</strong> fixed rules score each trail on how well it fits your time, the
+      weather, how recently you ran or hiked it and today's effort. Instant, and the same answer every time.</li>
+  </ul>
+  <p>The decision tree under each plan shows every question the planner answered and who answered it.</p>
+
+  <h2>Where the data comes from</h2>
+  <ul>
+    <li>Weather, air quality, place search and elevation: <a href="https://open-meteo.com/">Open-Meteo</a>,
+      under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</li>
+    <li>Trails: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, under the
+      Open Database License, fetched through the Overpass API.</li>
+  </ul>
+  <p>Trail length, difficulty, shade and whether a trail loops are worked out from the map, so they can be
+    wrong. Check local trail conditions and closures, carry what you need, and tell someone where you're going.</p>
+
+  <h2>Your data</h2>
+  <p>There's nothing to sign up for. Your runs, hikes, calendar busy times and choices stay in your browser. See
+    <a href="/privacy">Privacy</a>.</p>
+
+  <h2>Source code</h2>
+  <p>TrailScout is open source under the MIT license:
+    <a href="https://github.com/abankar1/TrailScout">github.com/abankar1/TrailScout</a>.</p>
+</article>
+<footer>
+  <a href="/">Plan a run or hike</a><a href="/privacy">Privacy</a><a href="https://github.com/abankar1/TrailScout">Source code</a>
+</footer>
+</body>
+</html>

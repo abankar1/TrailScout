@@ -66,8 +66,8 @@ def test_stale_cache_used_when_overpass_is_down(isolated, meta, monkeypatch):
     loc = location.Location(**meta["location"])
     trails.nearby_trails(loc, meta["radius_km"])           # writes the cache
     path = trails._cache_file(loc, meta["radius_km"])
-    old = time.time() - 30 * 24 * 3600
-    os.utime(path, (old, old))                             # make it stale
+    old = time.time() - 200 * 24 * 3600
+    os.utime(path, (old, old))                             # older than 6 months: stale
 
     def down(box, sleep=None):
         raise RuntimeError("Overpass down")
@@ -168,19 +168,19 @@ def _some_trails():
 def test_search_widens_when_nothing_is_mapped(monkeypatch):
     asked = []
 
-    def fake(loc, radius_km):
+    def fake(loc, radius_km, prefs=True):
         asked.append(radius_km)
         return (_some_trails(), "OpenStreetMap (fresh)") if radius_km >= 15 else ([], "OpenStreetMap (fresh)")
     monkeypatch.setattr(trails, "nearby_trails", fake)
     loc = location.Location(lat=24.56, lon=-81.78, label="Key West, Florida")
     found, _, used = trails.trails_near(loc, 6)
     assert found and used == 15 and asked == [6, 15]
-    monkeypatch.setattr(trails, "nearby_trails", lambda loc, r: ([], "OpenStreetMap (fresh)"))
+    monkeypatch.setattr(trails, "nearby_trails", lambda loc, r, prefs=True: ([], "OpenStreetMap (fresh)"))
     assert trails.trails_near(loc, 6)[0] == [] and trails.trails_near(loc, 6)[2] == 30
     assert trails.trails_near(loc, 40)[2] == 40              # never narrower than asked
 
 
-def test_empty_result_is_rechecked_after_a_day(isolated, monkeypatch):
+def test_empty_result_is_rechecked_after_30_days(isolated, monkeypatch):
     import json, os, time
     loc = location.Location(lat=42.76, lon=-104.45, label="Lusk, Wyoming")
     path = trails._cache_file(loc, 6)
@@ -188,12 +188,52 @@ def test_empty_result_is_rechecked_after_a_day(isolated, monkeypatch):
     path.write_text(json.dumps({"radius_km": 6, "trails": []}))
     calls = []
     monkeypatch.setattr(trails, "fetch_overpass", lambda box: calls.append(box) or {"elements": []})
-    trails.nearby_trails(loc, 6)
-    assert calls == []                                       # fresh "none here" is trusted
-    old = time.time() - 2 * 24 * 3600
+    for days in (0, 29):
+        old = time.time() - days * 24 * 3600
+        os.utime(path, (old, old))
+        trails.nearby_trails(loc, 6)
+    assert calls == []                                       # "none here" is trusted for 30 days
+    old = time.time() - 31 * 24 * 3600
     os.utime(path, (old, old))
     trails.nearby_trails(loc, 6)
-    assert len(calls) == 1                                   # but re-checked after a day
+    assert len(calls) == 1                                   # then re-checked
+
+
+def test_trails_are_kept_six_months(isolated, meta):
+    import os, time
+    loc = location.Location(**meta["location"])
+    trails.nearby_trails(loc, meta["radius_km"])
+    path = trails._cache_file(loc, meta["radius_km"])
+    calls = len(isolated.calls)
+    old = time.time() - 180 * 24 * 3600
+    os.utime(path, (old, old))
+    assert trails.nearby_trails(loc, meta["radius_km"])[1].startswith("OpenStreetMap (cached")
+    assert len(isolated.calls) == calls                      # nearly 6 months old: still used
+    assert os.stat(path).st_mtime == old                     # a hit doesn't make it look newer
+    old = time.time() - 183 * 24 * 3600
+    os.utime(path, (old, old))
+    assert trails.nearby_trails(loc, meta["radius_km"])[1] == "OpenStreetMap (fresh)"
+
+
+def test_the_cache_drops_the_least_recently_used_places(isolated, monkeypatch):
+    import os, time
+    cache = trails.cache_dir()
+    cache.mkdir(parents=True)
+    now = time.time()
+    for i in range(5):                                        # 5 places of 300 KB, place-0 used longest ago
+        f = cache / f"trails-{i}.00_0.00-r6.json"
+        f.write_text("x" * 300_000)
+        os.utime(f, (now - (10 - i) * 3600, now - 100 * 24 * 3600))
+    (cache / "ollama.log").write_text("y" * 900_000)          # not a trail file: never counted or dropped
+    monkeypatch.setenv("TRAIL_SCOUT_CACHE_MAX_MB", "1")       # 1 MB holds 3 of them
+    newest = cache / "trails-0.00_0.00-r6.json"               # just written, so it stays even though oldest
+    removed = trails.trim_cache(keep=newest)
+    assert [f.name for f in removed] == ["trails-1.00_0.00-r6.json", "trails-2.00_0.00-r6.json"]
+    assert sorted(f.name for f in cache.glob("trails-*.json")) == [
+        "trails-0.00_0.00-r6.json", "trails-3.00_0.00-r6.json", "trails-4.00_0.00-r6.json"]
+    assert (cache / "ollama.log").exists()
+    monkeypatch.delenv("TRAIL_SCOUT_CACHE_MAX_MB")
+    assert trails.cache_max_bytes() == 100 * 1024 * 1024 and trails.trim_cache() == []
 
 
 def _real_place(monkeypatch, trails_near):
@@ -207,7 +247,7 @@ def test_no_mapped_trails_means_no_pick_not_demo_trails(isolated, monkeypatch):
     from trailscout.decision_tree import build_tree
     from trailscout.recommend import format_report, planner_label
 
-    _real_place(monkeypatch, lambda loc, r: ([], "OpenStreetMap (fresh)", 30.0))
+    _real_place(monkeypatch, lambda loc, r, prefs=True: ([], "OpenStreetMap (fresh)", 30.0))
     s = flow_mod.run_plan(day=date(2026, 12, 7), near="Marfa, TX", verbose=False)
     assert s.path == "no_fit" and s.pick is None and not s.trails
     assert s.no_trails == "OpenStreetMap has no mapped trails within 30 km of Marfa, Texas"
@@ -219,7 +259,7 @@ def test_no_mapped_trails_means_no_pick_not_demo_trails(isolated, monkeypatch):
 
 
 def test_trail_service_down_means_no_pick(isolated, monkeypatch):
-    def down(loc, r):
+    def down(loc, r, prefs=True):
         raise RuntimeError("Overpass down")
     _real_place(monkeypatch, down)
     s = flow_mod.run_plan(day=date(2026, 12, 7), near="Marfa, TX", verbose=False)
@@ -227,7 +267,7 @@ def test_trail_service_down_means_no_pick(isolated, monkeypatch):
 
 
 def test_widened_search_is_noted(isolated, monkeypatch):
-    _real_place(monkeypatch, lambda loc, r: (_some_trails(), "OpenStreetMap (fresh)", 15.0))
+    _real_place(monkeypatch, lambda loc, r, prefs=True: (_some_trails(), "OpenStreetMap (fresh)", 15.0))
     s = flow_mod.run_plan(day=date(2026, 12, 7), near="Marfa, TX", verbose=False)
     assert s.pick and s.no_trails is None
     assert any("widened to 15 km" in n for n in s.notes)

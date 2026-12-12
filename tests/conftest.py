@@ -20,6 +20,7 @@ import pytest
 os.environ.setdefault("CREWAI_DISABLE_TELEMETRY", "true")
 os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
 os.environ.setdefault("OTEL_SDK_DISABLED", "true")
+os.environ["TRAIL_SCOUT_CONFIG"] = str(Path(__file__).parent / "no-config.json")  # never your config.json or its key
 
 from trailscout.providers import http  # noqa: E402
 
@@ -44,16 +45,40 @@ class Replay(httpx.BaseTransport):
 
 
 @pytest.fixture(autouse=True)
-def isolated(tmp_path, monkeypatch):
+def isolated(tmp_path, monkeypatch, request):
     replay = Replay()
+    if request.node.path.name != "test_ollama.py":
+        # Local Qwen is the default planner, so a test that leaves the planner unset would start
+        # Ollama and run the real model. Tests see it as unavailable unless they say otherwise.
+        from trailscout.crew import llms
+        monkeypatch.setattr(llms, "qwen_status", lambda: (False, "Ollama isn't used in tests"))
     http.set_transport(replay)
     monkeypatch.setenv("TRAIL_SCOUT_RUN_LOG", str(tmp_path / "run_log.csv"))
     monkeypatch.setenv("TRAIL_SCOUT_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("TRAIL_SCOUT_PREFS", str(tmp_path / "trail_prefs.csv"))
-    for var in ("TRAIL_SCOUT_LOCATION", "WEATHER", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+    for var in ("TRAIL_SCOUT_LOCATION", "WEATHER", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
+                "TRAIL_SCOUT_PUBLIC", "TRAIL_SCOUT_PASSPHRASE", "TRAIL_SCOUT_AGENT_DAILY_CAP",
+                "TRAIL_SCOUT_CLIENT_IP_HEADER", "TRAIL_SCOUT_MODEL", "TRAIL_SCOUT_WRITER_MODEL"):
         monkeypatch.delenv(var, raising=False)
     yield replay
     http.set_transport(None)
+
+
+def finish_plan(client, body: dict, timeout_s: float = 60) -> dict:
+    """POST /api/plan, then poll the job until it's done; returns the plan."""
+    import time
+
+    r = client.post("/api/plan", json=body)
+    assert r.status_code == 202, r.text
+    job = r.json()["job"]
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        status = client.get(f"/api/plan/{job}").json()
+        if status["status"] == "done":
+            return status["result"]
+        assert status["status"] != "error", status
+        time.sleep(0.05)
+    raise AssertionError("the plan did not finish")
 
 
 @pytest.fixture

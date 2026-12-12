@@ -7,6 +7,7 @@ from datetime import date
 
 import pytest
 
+from conftest import finish_plan
 from trailscout import cassettes
 from trailscout import flow as flow_mod
 from trailscout.decision_tree import build_tree, render_text
@@ -117,16 +118,31 @@ def test_api_options(client, monkeypatch):
     from trailscout.crew import llms
     monkeypatch.setattr(llms, "qwen_status", lambda: (False, "not running"))
     body = client.get("/api/options").json()
-    assert body["default"] == "replay"
+    assert body["default"] == "rules"                      # Qwen is the default, but it can't run here
     assert [b["id"] for b in body["backends"]] == ["replay", "qwen", "hosted", "rules"]
     assert [s["day"] for s in body["scenarios"]] == RECORDED
+    assert body["sample_calendar"] is True
+    monkeypatch.setattr(llms, "qwen_status", lambda: (True, "qwen3.8:27b; Ollama starts when needed"))
+    assert client.get("/api/options").json()["default"] == "qwen"
+
+
+def test_the_sample_calendar_imports_locally(client):
+    r = client.get("/api/sample-calendar")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/calendar")
+    r = client.post("/api/calendar", json={"ics": r.text, "tz": "America/Denver", "first": str(date.today())})
+    assert r.status_code == 200 and "busy" in r.json()        # dated checks: test_public_site.py
+
+
+def test_a_plan_without_a_planner_uses_the_local_default(client, monkeypatch):
+    body = finish_plan(client, {"day": "2026-12-13", "offline": True})
+    assert body["pick"] and body["backend"] == "rules"
 
 
 def test_api_plan_rules_returns_tree(client):
-    r = client.post("/api/plan", json={"backend": "rules", "day": "2026-12-13", "offline": True})
-    assert r.status_code == 200
-    body = r.json()
+    body = finish_plan(client, {"backend": "rules", "day": "2026-12-13", "offline": True})
     assert body["pick"]["name"] and body["tree"]["children"]
+    names = [t["name"] for t in [body["pick"], *body["alternatives"], *body["more"]]]
+    assert len(names) == 5 == len(set(names))      # the pick and four more, all different
     assert "Decision" not in body["report"]  # the tree is separate from the text report
 
 
@@ -217,10 +233,9 @@ def test_cli_lists_recorded_days(capsys):
 
 
 def test_api_plan_with_own_choices(client):
-    r = client.post("/api/plan", json={"backend": "rules", "day": "2026-12-09", "offline": True,
-                                       "effort": "long", "minutes": 75, "km": 9})
-    body = r.json()
-    assert r.status_code == 200 and body["target"]["target_minutes"] == 75
+    body = finish_plan(client, {"backend": "rules", "day": "2026-12-09", "offline": True,
+                                "effort": "long", "minutes": 75, "km": 9})
+    assert body["target"]["target_minutes"] == 75
     assert body["asked"] == {"effort": "long", "minutes": 75, "km": 9.0}
     assert client.post("/api/plan", json={"backend": "replay", "minutes": 40}).status_code == 400
     assert client.post("/api/plan", json={"backend": "rules", "start": "6am"}).status_code == 422
