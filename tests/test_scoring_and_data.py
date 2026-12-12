@@ -6,6 +6,8 @@ Usage:
 
 from datetime import date, timedelta
 
+import pytest
+
 from trailscout import runlog, scoring, tools
 from trailscout.flow import run_plan
 from trailscout.models import RunRecord, Trail
@@ -54,6 +56,7 @@ def test_training_load_summary():
     assert (load.runs_7d, load.km_7d, load.minutes_7d) == (2, 20.0, 145)
     assert load.km_14d == 28.0
     assert (load.days_since_last_run, load.days_since_long, load.days_since_hard) == (1, 3, 3)
+    assert load.recency() == "last run 1 day ago, last long run 3 days ago, last hard or long run 3 days ago"
     assert load.trail_days_ago == {"t1": 1, "t2": 3}
 
 
@@ -77,3 +80,38 @@ def test_longest_trail_bias_is_gone():
         runlog.append_run(RunRecord(date=day.isoformat(), trail_id=trail.trail_id, trail_name=trail.name,
                                     km=trail.length_km, minutes=s.pick.est_minutes, effort=s.target.effort))
     assert len(set(picks)) >= 10, picks
+
+
+def test_config_json_fills_the_environment_without_overriding_it(tmp_path, monkeypatch):
+    import json
+    import os
+
+    from trailscout import config
+
+    keys = ["TS_TEST_TEXT", "TS_TEST_NUMBER", "TS_TEST_FLAG", "TS_TEST_EMPTY", "TS_TEST_SET", "TS_TEST_LIST", "_note"]
+    for key in keys:                         # so the test leaves the environment as it found it
+        monkeypatch.setenv(key, "x")
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("TS_TEST_SET", "from the environment")
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"_note": "a note", "TS_TEST_TEXT": "Boulder, CO", "TS_TEST_NUMBER": 6,
+                                "TS_TEST_FLAG": False, "TS_TEST_EMPTY": "", "TS_TEST_SET": "from the file"}))
+    assert config.load(path) == ["TS_TEST_TEXT", "TS_TEST_NUMBER", "TS_TEST_FLAG"]
+    assert (os.environ["TS_TEST_TEXT"], os.environ["TS_TEST_NUMBER"], os.environ["TS_TEST_FLAG"]) == (
+        "Boulder, CO", "6", "false")
+    assert "TS_TEST_EMPTY" not in os.environ and "_note" not in os.environ
+    assert os.environ["TS_TEST_SET"] == "from the environment"          # the environment wins (Fly secrets)
+    assert config.load(tmp_path / "missing.json") == []
+    path.write_text('{"TS_TEST_TEXT": "a",}')
+    with pytest.raises(ValueError, match="isn't valid JSON"):
+        config.load(path)
+    path.write_text('{"TS_TEST_LIST": ["a"]}')
+    with pytest.raises(ValueError, match="must be text"):
+        config.load(path)
+
+
+def test_tests_never_read_your_config_json():
+    import os
+
+    assert os.environ["TRAIL_SCOUT_CONFIG"].endswith("no-config.json")
+    assert not os.environ.get("ANTHROPIC_API_KEY")
