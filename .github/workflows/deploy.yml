@@ -1,0 +1,73 @@
+name: Test and deploy
+
+# Pull requests and pushes to main: run the tests, then build the site's Docker image and
+# try it. The release branch is the live site: a push to it does the same, then deploys
+# to Fly.io. Without a FLY_API_TOKEN secret the deploy step only says so.
+on:
+  push:
+    branches: [main, release]
+  pull_request:
+    branches: [main, release]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Tests (no network, no key)
+        run: python -m pytest -q
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t trailscout .
+      - name: Try the image (rules plan on demo data)
+        run: |
+          docker run -d --name scout -p 8080:8080 trailscout
+          for i in $(seq 1 30); do curl -fsS http://localhost:8080/healthz && break; sleep 1; done
+          curl -fsS http://localhost:8080/ | grep -q "TrailScout"
+          curl -fsS http://localhost:8080/api/options | grep -q '"public":true'
+          job=$(curl -fsS -X POST http://localhost:8080/api/plan -H 'content-type: application/json' \
+            -d '{"backend":"rules","offline":true,"start":"06:30","end":"08:00"}' \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["job"])')
+          for i in $(seq 1 30); do
+            status=$(curl -fsS "http://localhost:8080/api/plan/$job")
+            echo "$status" | grep -q '"status":"done"' && break
+            sleep 1
+          done
+          echo "$status" | grep -q '"pick":{'
+          test "$(docker exec scout stat -c %u /proc/1)" = 10001    # the site runs as the scout user, not root
+      - name: Container log
+        if: always()
+        run: docker logs scout || true
+
+  deploy:
+    needs: image
+    if: github.ref == 'refs/heads/release' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: No token, no deploy
+        if: env.FLY_API_TOKEN == ''
+        run: echo "No FLY_API_TOKEN secret, so nothing was deployed. See docs/hosting.md."
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: env.FLY_API_TOKEN != ''
+      - name: Deploy to Fly.io
+        if: env.FLY_API_TOKEN != ''
+        run: flyctl deploy --remote-only
