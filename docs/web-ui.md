@@ -1,11 +1,11 @@
 ---
 type: Guide
 title: Web UI and Decision Tree
-description: TrailScout's local web UI (FastAPI and one HTML page), its JSON API, and the decision tree shown after a trail is picked.
+description: TrailScout's web UI (FastAPI, one page, a script and a stylesheet), as a local tool or a public website. Covers the landing page and its search bar, who plans by default, the run or hike choice, the trail choices, calendar import, its JSON API and job queue, and the decision tree shown after a trail is picked.
 resource: trailscout/web/app.py
-tags: [ui, fastapi, decision-tree]
+tags: [ui, fastapi, decision-tree, calendar, public-site]
 status: active
-timestamp: "2026-12-06T00:00:00Z"
+timestamp: "2026-12-12T00:00:00Z"
 ---
 
 # Web UI and Decision Tree
@@ -14,35 +14,120 @@ timestamp: "2026-12-06T00:00:00Z"
 
 ```bash
 python main.py ui              # http://127.0.0.1:8000
+python main.py ui --open       # the same, and open it in your browser once it's ready
 python main.py ui --port 8080
+python main.py ui --public     # as the public website runs it (see hosting.md)
 ./run.sh ui
 ```
 
-It binds to `127.0.0.1` by default because it is a local tool. It reads the same `.env` as the CLI.
+It binds to `127.0.0.1` by default because it is a local tool, and it reads the same `config.json` as the CLI ([operations.md](operations.md#configuration)). The same app runs as the public website at `trailscout.fyi` in public mode: no planner picker, no recorded demos, no server location, and each visitor's runs and hikes kept in their own browser. See [hosting.md](hosting.md).
+
+## The page
+
+- **A large heading**, "Plan your next trail", over a green mountain backdrop (`/static/hero.svg`, served by the app, as the Content-Security-Policy requires), with a line on what TrailScout does. The heading and search bar sit at a fixed place from the top, so nothing that changes below them moves them.
+- **A search bar in the middle.**
+  - A Run or Hike switch above it.
+  - In the bar: Where, Day, the start and back-by times, and **Find trails**.
+  - On a phone the bar's fields stack, with the button last.
+- **Under the bar:**
+  - Who plans: the planners (local tool) or the Agent mode switch (public site). On the local tool, a line under the planners says what the chosen one does.
+  - **More options**, which opens a panel with the kind of run or hike, the search radius and calendar import. Its label counts the choices you've set, for example "More options (2 set)". It opens by itself when choices kept from last time are set.
+- **Three steps** ("Where and when", "Forecast and trails", "Your trail") fill the space under the hero until the first plan.
+- **The results** appear below the bar, in place of the steps. The page scrolls to them once they're drawn, and back to the message if a plan fails.
+- **Log a run or hike you did** is a closed card at the foot.
+- It follows the system's dark mode, and moves without smooth scrolling when the system asks for reduced motion.
 
 ## What it shows
 
-- **Planner picker.** Replay cassette (the default), local Qwen, hosted models and rules. A planner that can't run is greyed out with the reason, for example "Ollama is not installed" or "Set ANTHROPIC_API_KEY".
-- **Inputs.** Replay offers the [recorded demo days](models-and-replay.md). The other planners take a day, a place and a search radius, plus **Your own choices**: effort, duration, trail length, start and back-by time. Each one left blank is decided by the coach (or the rules) and the calendar; see [operations.md](operations.md#your-own-choices).
-- **Where.** A list of options opens under the field. Before you type, it offers "Your saved location" (when `TRAIL_SCOUT_LOCATION` is set) and "Demo data (no location)". As you type a town, it adds matching places from the Open-Meteo geocoding API, with region and country, for example "Boulder: Colorado, United States". Typing a state or country after a comma ranks it first: "Springfield, IL" lists Illinois first. Arrow keys and Enter pick one, and Escape closes the list. Typed `lat,lon` is used as is, rounded to about 1 km. Leaving the field blank means your saved location, or demo data if you have none. A place that can't be found is refused with a message, rather than quietly falling back to demo data.
-- **The pick.** Distance, difficulty, surroundings, estimated time, the free window, the effort, alternatives, and any notes such as a fallback to the rules.
-- **No trails nearby.** When OpenStreetMap has no trails within 30 km of the place, or can't be reached, the card says so instead of showing a pick. When you asked for a length and no trail that fits the window is about that long, it reads "No trail of about 9 km" instead.
+- **Who plans.**
+  - **Local tool:** a row of planners: the replay cassette, local Qwen, the hosted models and the rules. Local Qwen is the default when it can run here; otherwise the rules are.
+    - The line under them says what the chosen one does, for example "No agents: plain scoring picks the trail at once, free." for Rules. Hovering over any planner shows the same.
+    - One that can't run is greyed out, and hovering says why, for example "Ollama is not installed" or "Set ANTHROPIC_API_KEY in config.json."
+    - Replay swaps the bar's fields for a list of recorded demo days. The Run or Hike switch shows Run and More options stays where it is (open or closed), both greyed out, because the recordings are run plans on fixed inputs. Choosing another planner turns them back on, with your earlier choices.
+    - Switching planners moves nothing else on the page. On a phone, where the bar's fields stack, the bar keeps its height for Replay.
+  - **Public site:** an **Agent mode** switch, on by default while agent mode is available. On, the crew plans on `claude-haiku-5-5`; off, the rules plan at once. There are no recorded demos: the site's image carries no cassettes, and a replay request is refused.
+- **Run or hike?** Run (the default) or Hike (walking pace).
+  - A hike times each trail at walking pace (Easy 12, Moderate 15 and Strenuous 20 minutes per km), so the same window fits fewer trails ([scoring.md](scoring.md)).
+  - When effort or minutes are blank, the planner decides from your recent hikes and runs, with a hike's usual lengths: easy about 60, moderate about 90 and long about 150 minutes.
+  - The headings follow the choice: "Plan a hike", "When can you hike?" and "What kind of hike?". The hint adds "Times are at walking pace."
+  - The recorded demo days are run plans, so the Replay planner greys this switch out at Run.
+- **Where.**
+  - A list of options opens under the field. Before you type, it offers "Your saved location" (local tool, when `TRAIL_SCOUT_LOCATION` is set) and "Demo data (no location)".
+  - As you type a town, it adds matching places from the Open-Meteo geocoding API, with region and country, for example "Boulder: Colorado, United States". Typing a state or country after a comma ranks it first: "Springfield, IL" lists Illinois first.
+  - Arrow keys and Enter pick one; Escape closes the list. Typed `lat,lon` is used as is, rounded to about 1 km.
+  - A place that can't be found is refused with a message, rather than quietly falling back to demo data.
+- **Day and Trails within.** The search radius, from 3 to 50 km.
+- **When can you run (or hike)?**
+  - A start time and a back-by time.
+  - Or an imported calendar, whose busy times set the window ([Calendar import](#calendar-import)).
+  - On the local tool, leaving both times blank uses the demo calendar.
+  - On the public site, without a calendar, blank times are filled with a suggestion: 06:30 to 08:00 for a run, 06:30 to 09:30 for a hike. Switching between Run and Hike moves them only while they are still the suggestion. Once you type a time, both stay as they are, even if they match a suggestion. Importing a calendar clears the suggestion (not times you typed), so the calendar sets the window.
+- **What kind of run (or hike)?** Each choice left as "Any" is decided for you ([operations.md](operations.md#your-own-choices)):
+  - effort (easy, moderate or long), minutes, and trail length (kept within 20%)
+  - difficulty (easy, moderate or strenuous)
+  - route (loop or out and back)
+  - shade (shaded or open; mixed trails count as either)
+- **Remembered choices.** The page keeps your last choices, Run or hike included, in the browser (localStorage) and fills them in next time. If any of them are in **More options**, that panel opens.
+- **The pick.** Distance, difficulty, surroundings, estimated time (at walking pace for a hike), route, distance away, the free window and the effort. For a hike the effort reads, for example, "A moderate hike, about 90 min at walking pace." or "An easy hike, ..."; a rest day reads as it does for a run. Real trails link to their OpenStreetMap page.
+- **More trails.** The next-ranked trails, up to five suggestions in all, plus any notes, such as a fallback to the rules.
+- **No trail.**
+  - When OpenStreetMap has no trails within 30 km of the place, or can't be reached, the card says so instead of showing a pick.
+  - When no trail fits the window, the card says so and suggests a short run from home, or a short walk for a hike.
+  - When your choices rule out every trail that fits the window, it names them, for example "none of the 12 trails that fit the window is rated easy and a loop". It then suggests fewer choices, a longer window or a bigger radius.
 - **The decision tree** (next section).
 - **The brief** from the writer agent, on crew planners.
 - **The full trace.** The same text report the CLI prints.
-- **Log a run.** The same as `python main.py log`.
+- **Log a run or hike.** The card has an Activity choice, Run or Hike. The button reads "Save run" or "Save hike", is off while a save is under way, and the activity stays selected after saving. For a trail TrailScout knows, a blank distance is estimated from the minutes at that activity's pace.
+  - **Local tool:** the same as `python main.py log` (with `--hike` for a hike).
+  - **Public site:** the browser keeps each run or hike and sends the last 60 days with each plan, so the coach sees your recent training. Nothing is stored on the server. A line counts what's saved, for example "3 runs and 2 hikes saved in this browser.", and "Clear them" asks before deleting them all. A saved entry the server would refuse (a trail id or name over 120 characters) is skipped, so it can't block every plan.
 
-A local model takes a few minutes, so the button shows progress. The server runs one plan at a time. The first Qwen plan starts Ollama if it isn't running; it then stays up for later plans and stops when the UI stops ([details](models-and-replay.md#ollama-runs-only-when-needed)).
+### How a plan runs
+
+- **A background job.** The page shows progress while it waits. It checks every 0.6 s for quick plans and every 1.5 s for agent plans, and says when a plan is waiting in line.
+- **Several at once.** Up to 4 rules or replay plans run together, plus 2 hosted plans and 1 local Qwen plan.
+- **Ollama.** The first Qwen plan starts Ollama if it isn't running. Ollama then stays up for later plans and stops when the UI stops ([details](models-and-replay.md#ollama-runs-only-when-needed)).
+- **No inline code.** The page loads its script and styles from `/static/app.js` and `/static/app.css`, which lets the server send a strict Content-Security-Policy.
+
+## Calendar import
+
+Someone who'd rather not connect a calendar can import a calendar file instead. Google Calendar, Apple Calendar and Outlook can all export one, and the page says how. Here is what happens to it:
+
+1. **The browser strips the file.** It keeps only the times, durations, repeat rules and time zones. It drops event names, places, notes, guests, links and alarms, and one-off events that ended before yesterday.
+2. **The server works out the busy mornings** (`trailscout/providers/ics.py`, using `icalendar` and `recurring-ical-events`). For the next 14 days, in the visitor's time zone, it finds each day's busy times before 12:00.
+   - It handles repeating events, repeats that were moved or cancelled, and events that run overnight.
+   - It skips all-day, free and cancelled events, and events that repeat every hour or minute.
+   - It keeps nothing.
+3. **The browser keeps the result.** It sends a day's busy times with each plan for that day. "Remove calendar" forgets them. Several files can be imported at once, for example one per calendar.
+
+The window follows the same rule as the demo calendar:
+
+- It starts at 06:30, or when a busy time already under way then ends.
+- It ends 45 minutes before the next busy time, and by 10:00 at the latest.
+- A start time you set replaces 06:30, and the calendar sets only the end. If you set both times, yours win, and the trace notes what the calendar allowed.
+
+On the local tool, **Use the sample calendar** imports `data/sample-calendar.ics` the same way, a made-up year from 1 December 2026 to 31 December 2027, so you can try this without exporting your own ([data-sources.md](data-sources.md#calendar)). The public site doesn't offer it.
+
+In the CLI, `--calendar FILE.ics` does the same ([operations.md](operations.md#your-own-choices)).
 
 ## The decision tree
 
-`trailscout/decision_tree.py` turns a finished plan into the chain of questions the planner answered. Each node says who answered it: the calendar, the trail data, an agent with its model, the rules, or "you" for a choice you made ("you + coach" when you set only the effort or only the minutes).
+`trailscout/decision_tree.py` turns a finished plan into the chain of questions the planner answered. Each node says who answered it:
 
-1. **Free time this morning?** The window, from the calendar. If no trail fits, the tree ends here at a dead end.
-2. **Which trails fit the window?** How many candidates survive, and from where.
+- the calendar ("your calendar" for an imported one)
+- the trail data
+- an agent, with its model
+- the rules
+- "you" for a choice you made, or "you + coach" when you set only the effort or only the minutes
+
+The questions:
+
+1. **Free time this morning?** The window, with the busy times behind it. If no trail fits, the tree ends here at a dead end.
+2. **Which trails fit the window?** How many candidates are left, where they came from, and which of your choices (length, difficulty, route, shade) narrowed them. When none are left, the question names the choice, for example "Which trails are rated easy?", and the tree ends there.
 3. **Today's effort?** The coach's (or the rules') effort and target time, with the training load behind it.
 4. **Which surroundings suit the weather?** The conditions analyst's (or the rules') preference, with hazards and start time.
-5. **Which trail?** The candidates ranked with the target, effort and preference actually used. Each one is marked as the pick (✔), an alternative (○) or not chosen (✗), with its rank, score and score breakdown.
+5. **Which trail?** The candidates ranked by the target, effort and preference the planner actually used. Each one is marked as the pick (✔), an alternative (○) or not chosen (✗), with its rank, score and score breakdown.
+
+For a hike, trail times are at walking pace and the effort reads, for example, "long hike, about 150 min". When no trail fits, the dead end suggests a short walk from home.
 
 The ranking is recomputed with the same scoring the selector's tool uses, so a crew pick that isn't the top score shows its real rank. The CLI prints the same tree after the report; `--quiet` hides it.
 
@@ -50,15 +135,34 @@ The ranking is recomputed with the same scoring the selector's tool uses, so a c
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `GET /api/options` | (none) | Planners and whether each can run, recorded days, today's date |
-| `GET /api/places?q=boul` | (none) | Up to 8 places matching the text: `value` (what to send as `near`), `name`, `detail` (region and country), `label`. No coordinates. |
-| `POST /api/plan` | `backend`, `day`, `near`, `radius_km`, `offline`, and optionally `effort`, `minutes`, `km`, `start`, `end` (HH:MM) | The pick, alternatives, window, weather, load, agents' outputs, brief, notes, text report and `tree` |
-| `POST /api/log` | `trail`, `minutes`, `effort`, `km`, `day`, `notes` | A confirmation message |
+| `GET /api/options` | (none) | Planners and whether each can run, the `default` planner, recorded days (none on the public site), today's date, the default radius, how many days a calendar covers (`calendar_days`) and whether the sample calendar is on offer (`sample_calendar`, local only). On the public site, also `agent_mode` (`available`, `used_up`, `left_today`, `model`, `passphrase`, `why`), the default window for a run (`window`) and for a hike (`hike_window`), and how many days ahead a plan may be (`max_days_ahead`) |
+| `GET /api/places?q=boul` | (none) | Up to 8 places matching the text: `value` (what to send as `near`), `name`, `detail` (region and country), `label`. No coordinates |
+| `POST /api/plan` | `day`, `near`, `radius_km`, `offline`. Optional: `backend` (left out: the `default` from `/api/options`), `activity` (`run`, the default, or `hike`), `effort`, `minutes`, `km`, `start` and `end` (HH:MM), `difficulty` (`Easy`, `Moderate`, `Strenuous`), `shape` (`loop`, `out-and-back`), `surroundings` (`shaded`, `exposed`), `busy` (that day's busy times, `[{"start", "end"}]`). Public site only: `runs` (the visitor's logged runs and hikes; a hike has `"activity": "hike"`) and `passphrase` | `202` with a `job` id |
+| `GET /api/plan/{job}` | (none) | `status`: `queued` (with `position` in line), `running`, `done` (with `result`) or `error` (with `error`). The result holds `activity` (`run` or `hike`), the pick, `alternatives`, `more`, the window, weather and load, the agents' outputs, the brief, notes, the text report, the `tree`, and `calendar` (true when an imported calendar set the window). Each trail's `est_minutes` is at the plan's pace |
+| `POST /api/calendar` | `ics` (a stripped calendar, up to 1 MB), `tz` (an IANA zone such as `America/Denver`), `first` (the visitor's today) | `first`, `days`, `busy` (each day's busy times before 12:00) and `count` |
+| `GET /api/sample-calendar` | (none) | `data/sample-calendar.ics` as `text/calendar`, for the page to import. Local tool only: 404 on the public site |
+| `POST /api/log` | `trail`, `minutes`, `effort`, `activity` (`run`, the default, or `hike`), `km`, `day`, `notes` | A confirmation, for example "Logged Old Mill Path: 60 min, 5.0 km, easy hike on 2026-12-05." (on the public site it starts "Saved in this browser:"), and `known_trail`. On the public site, also the checked `run` for the browser to keep, with `"activity": "hike"` for a hike. Locally, `409` with the reason when the run log file isn't a run log; the file is left as it was |
+| `GET /healthz` | (none) | `{"ok": true}`, for the host's health check |
 
-A plan that can't run as asked, such as replaying a day with no cassette, replay with your own choices, minutes that don't fit your window, or a place that can't be found, returns 400 with the reason. Place searches are cached in memory while the server runs. If the geocoding API can't be reached, `/api/places` returns an empty list with an `error` and the field still takes free text.
+A plan that can't run as asked returns 400 with the reason, before any job starts. For example:
+
+- replaying a day with no cassette, or replay with your own choices or a hike
+- replay on the public site, which has no recorded demos
+- minutes that don't fit your window
+- a place that can't be found
+- on the public site, no window, or a day more than a week away
+
+Other responses:
+
+- **503** when the queue is full.
+- **429** when a visitor hits a limit ([hosting.md](hosting.md#other-limits)).
+- Finished jobs are kept for 15 minutes, and job ids are random.
+
+Place searches are cached in memory while the server runs. If the geocoding API can't be reached, `/api/places` returns an empty list with an `error`, and the field still takes free text.
 
 ## Related
 
+- [Hosting the Public Website](hosting.md)
 - [Model Backends and Replay Cassettes](models-and-replay.md)
 - [Architecture](architecture.md)
 - [Scoring](scoring.md)

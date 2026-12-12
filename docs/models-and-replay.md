@@ -1,11 +1,11 @@
 ---
 type: Design
 title: Model Backends and Replay Cassettes
-description: The four ways TrailScout can plan (replay cassette, local Qwen through Ollama, hosted models, rules), how cassettes record and replay the crew's model calls, and how to re-record them.
+description: The four ways TrailScout can plan (replay cassette, local Qwen through Ollama, hosted models, rules), how cassettes record and replay the crew's model calls for run plans, and how to re-record them.
 resource: trailscout/cassettes.py
 tags: [models, ollama, qwen, replay, cassettes, crewai]
 status: active
-timestamp: "2026-12-06T00:00:00Z"
+timestamp: "2026-12-12T00:00:00Z"
 ---
 
 # Model Backends and Replay Cassettes
@@ -14,10 +14,17 @@ The crew's agents don't care which model answers them. `--llm` (or the planner p
 
 | Backend | What answers | Cost | Data |
 |---|---|---|---|
-| `replay` (default) | Recorded answers from `data/cassettes/` | Free, instant, no model | Demo scenarios only |
-| `qwen` | `qwen3.8:27b` running locally in Ollama | Free; a few minutes a plan | Demo or live |
-| `hosted` | `claude-opus-5-5` and `claude-haiku-5-5` through the model API | A few cents a plan | Demo or live |
+| `qwen` (default) | `qwen3.8:27b` running locally in Ollama | Free; a few minutes a plan | Demo or live |
+| `replay` | Recorded answers from `data/cassettes/` | Free, instant, no model | Demo run plans only (no hikes); not on the public site |
+| `hosted` | `claude-haiku-5-5` for all four agents, through the model API | Under a cent a plan | Demo or live |
 | `rules` | No crew: the deterministic [rules path](scoring.md) | Free, instant | Demo or live |
+
+The hosted backend defaults to `claude-haiku-5-5` for every agent, about $0.003 to $0.006 a plan, which is what keeps the public site's agent mode affordable ([hosting.md](hosting.md#agent-mode)). `TRAIL_SCOUT_MODEL=claude-opus-5-5` gives the three judgment agents a stronger model at about 40 times the price ([crew.md](crew.md#model-settings-on-crewai-115)).
+
+Who plans when nobody chooses:
+
+- **On your machine** (the CLI, `run.sh` and the local web UI): local Qwen. When Ollama or the model isn't installed, the rules plan instead, and the CLI says why on stderr.
+- **On the public site:** agent mode (`hosted`) while the site has a key and plans left today; otherwise the rules. The site has no recorded demos: its image carries no cassettes, and it refuses `replay`.
 
 `--no-llm` still works and means `--llm rules`. Every crew backend keeps the safety net described in [architecture.md](architecture.md): if the crew fails, the Flow plans with the rules and says so.
 
@@ -42,14 +49,14 @@ TrailScout starts Ollama only when a plan or a recording actually calls the loca
 
 ## Replay cassettes
 
-A cassette is one recorded crew run on a fixed demo scenario: the demo calendar, demo weather and demo trails for that date, plus the synthetic run history. Replaying it runs the real Flow, crew, Score trails tool and guardrail; only the model answers come from the file. That makes the whole multi-agent path free, fast and repeatable, which is why it's the default.
+A cassette is one recorded crew run on a fixed demo scenario: the demo calendar, demo weather and demo trails for that date, plus the synthetic run history. Each one is a run plan; there are no hike cassettes. Replaying it runs the real Flow, crew, Score trails tool and guardrails; only the model answers come from the file. That makes the whole multi-agent path free, fast and repeatable, which is why it's the default.
 
 **How it works** (`trailscout/cassettes.py`). `CassetteLLM` is a CrewAI `BaseLLM`:
 
 - **Recording.** It wraps a live model, passes every call through, and stores the answer under the agent's role. Text, structured answers (pydantic models) and native tool calls are all stored as JSON.
 - **Replaying.** It returns each agent's recorded answers in order. It reports the same tool-calling ability the recording used, so CrewAI takes the same path.
-- **Drift.** Each call also stores a digest of its request. If the inputs changed since recording, for example an edited `data/schedule.json` or a `WEATHER` override, the replay still runs and the report says which agents drifted.
-- **Isolation.** In replay mode the Flow ignores your location and your real run log, because the recorded answers only make sense for the demo inputs. For the same reason replay refuses your own effort, minutes, length or window.
+- **Drift.** Each call also stores a digest of its request. It hashes the messages, the names of the tools offered and the answer's class name. The messages hold the prompts with the Flow's inputs filled in, a structured answer's JSON schema, earlier answers and tool results. If the inputs changed since recording, for example an edited `data/schedule.json` or a `WEATHER` override, the replay still runs and the report says which agents drifted. The digest leaves out the tools' descriptions and argument text. All four cassettes use native tool calls, which send those in a separate tool list, so rewording Score trails alone shows no drift; a test pins the run tool instead (below).
+- **Isolation.** In replay mode the Flow ignores your location and your real run log, because the recorded answers only make sense for the demo inputs. For the same reason replay refuses your own effort, minutes, trail choices, window or calendar. It refuses a hike too, with "Replay cassettes are recorded run plans, so they can't plan a hike. Use --llm qwen, hosted or rules." (`check_backend` in `trailscout/flow.py`). So `python main.py --hike` with the default replay prints that and exits with status 2, and below that check `run_plan` itself refuses to replay or record a hike. The web UI replays a recorded day as a run plan, whatever its Run or hike choice says, and `./run.sh` leaves Replay out of a hike's planners.
 
 **Recorded scenarios:**
 
@@ -62,7 +69,7 @@ A cassette is one recorded crew run on a fixed demo scenario: the demo calendar,
 
 `python main.py --list-replays` lists the recorded days. In a terminal, a replay without `--date` asks which recorded day to use (Enter takes the first); without a terminal, as in scripts and CI, it uses the first. The web UI and `./run.sh` show the same list. Asking for a day with no cassette is an error that lists the recorded days.
 
-**Re-record** after changing prompts, tasks, the tool or the demo data:
+**Re-record** after changing the run prompts (`agents.yaml`, `tasks.yaml`), the run answer classes (`SessionTarget`, `ConditionsReport`, `TrailPick`), the training-load JSON, a run plan's Score trails tool or the demo data:
 
 ```bash
 python scripts/record_cassettes.py                    # all scenarios with local Qwen
@@ -72,11 +79,15 @@ python scripts/record_cassettes.py --llm hosted       # record with the hosted m
 
 The demo data is fictional, so the cassettes are committed. The tests replay every cassette and check that the pick matches the recording and that no agent drifted.
 
+`scripts/record_cassettes.py` plans every scenario as a run and has no hike option, and `run_plan` refuses to record a hike, so the hike prompts ([crew.md](crew.md#hike-plans)) and the hike tool can change without a re-record. `test_run_plans_still_match_the_recordings` in `tests/test_hikes.py` also replays every cassette and fails if a run plan drifts, and `test_the_run_tool_is_exactly_as_recorded` pins a run plan's Score trails tool, which the digest leaves out.
+
 ## Related
 
 - [The Crew](crew.md)
 - [Architecture](architecture.md)
+- [Scoring](scoring.md)
 - [Web UI and Decision Tree](web-ui.md)
 - [Running and Operating TrailScout](operations.md)
 - [Privacy](privacy.md)
+- [Hosting the Public Website](hosting.md)
 - [Documentation Index](index.md)
