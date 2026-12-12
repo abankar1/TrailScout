@@ -1,1 +1,1 @@
-"""TrailScout — a morning-run trail suggestion agent."""
+"""TrailScout: a morning trail planner for runs and hikes."""

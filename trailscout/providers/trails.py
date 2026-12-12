@@ -7,8 +7,11 @@ polygons in the same box. From those, plain Python works out:
   surroundings share of the trail inside wood or forest: shaded, mixed or exposed
   difficulty   OSM sac_scale if tagged, otherwise climb per km from the
                Open-Meteo elevation API
-Results are cached per rounded location for 7 days in data/cache/ (gitignored);
-Overpass is slow (often 30-60 s) and asks clients to be gentle.
+Results are cached per rounded location (about 1 km) and radius in data/cache/ (gitignored):
+trails barely change, so a place's trails are kept 6 months, and "no trails here" 30 days.
+The cache is capped (TRAIL_SCOUT_CACHE_MAX_MB, default 100 MB, at most 40 trails or about
+9 KB a place); past the cap the places used least recently are dropped first. Overpass is
+slow (often 30-60 s) and asks clients to be gentle.
 
 data/trail_prefs.csv (optional) lets you block trails or mark favorites:
     trail,status,note
@@ -26,6 +29,7 @@ import csv
 import json
 import math
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -43,8 +47,10 @@ RETRY_STATUS = {429, 502, 503, 504}
 BACKOFF_S = (5, 15)
 ELEVATION_URL = "https://api.open-meteo.com/v1/elevation"
 ROOT = Path(__file__).resolve().parents[2]
-CACHE_TTL_S = 7 * 24 * 3600
-EMPTY_CACHE_TTL_S = 24 * 3600      # "no trails here" is re-checked after a day
+DAY_S = 24 * 3600
+CACHE_TTL_S = 182 * DAY_S          # trails barely change: keep a place's trails 6 months
+EMPTY_CACHE_TTL_S = 30 * DAY_S     # "no trails here" is re-checked after 30 days, as new trails get mapped
+DEFAULT_CACHE_MAX_MB = 100.0
 WIDER_RADII_KM = (15.0, 30.0)      # tried in turn when nothing is mapped within the asked radius
 MAX_TRAILS = 40
 MIN_ONE_WAY_KM = 0.8
@@ -313,13 +319,40 @@ def _cache_file(loc: Location, radius_km: float) -> Path:
     return cache_dir() / f"trails-{loc.lat:.2f}_{loc.lon:.2f}-r{radius_km:g}.json"
 
 
-def nearby_trails(loc: Location, radius_km: float = 6.0) -> tuple[list[Trail], str]:
-    """Return (trails, source description). Uses the 7-day cache when it can."""
+_place_locks: dict[str, threading.Lock] = {}
+_place_locks_guard = threading.Lock()
+
+
+def _place_lock(path: Path) -> threading.Lock:
+    """One lookup per cache file at a time: when two plans ask about the same new place,
+    the second waits and reads the first one's cache instead of querying Overpass again."""
+    with _place_locks_guard:
+        return _place_locks.setdefault(str(path), threading.Lock())
+
+
+def _write_atomically(path: Path, text: str) -> None:
+    """Write a whole file or nothing, so a plan reading the cache never sees half of it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def nearby_trails(loc: Location, radius_km: float = 6.0, prefs: bool = True) -> tuple[list[Trail], str]:
+    """Return (trails, source description). Uses the cache (6 months; 30 days for no trails) when it can.
+    prefs=False ignores data/trail_prefs.csv (the public site never applies the owner's)."""
     path = _cache_file(loc, radius_km)
+    with _place_lock(path):
+        raw, source = _cached_or_fetched(loc, radius_km, path)
+    return _to_trails(raw, prefs), source
+
+
+def _cached_or_fetched(loc: Location, radius_km: float, path: Path) -> tuple[list[dict], str]:
     cached_on = time.strftime("%Y-%m-%d", time.localtime(path.stat().st_mtime)) if path.exists() else None
     cached = json.loads(path.read_text())["trails"] if path.exists() else None
     ttl = CACHE_TTL_S if cached else EMPTY_CACHE_TTL_S
     if cached is not None and time.time() - path.stat().st_mtime < ttl:
+        _mark_used(path)
         raw = cached
         source = f"OpenStreetMap (cached {cached_on})"
     else:
@@ -328,15 +361,61 @@ def nearby_trails(loc: Location, radius_km: float = 6.0) -> tuple[list[Trail], s
         except Exception:
             if not cached:
                 raise
-            return _to_trails(cached), f"OpenStreetMap (stale cache from {cached_on}; Overpass unavailable)"
+            _mark_used(path)
+            return cached, f"OpenStreetMap (stale cache from {cached_on}; Overpass unavailable)"
         add_difficulty(raw)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"radius_km": radius_km, "trails": raw}, indent=1))
+        _write_atomically(path, json.dumps({"radius_km": radius_km, "trails": raw}, separators=(",", ":")))
+        trim_cache(keep=path)
         source = "OpenStreetMap (fresh)"
-    return _to_trails(raw), source
+    return raw, source
 
 
-def trails_near(loc: Location, radius_km: float = 6.0) -> tuple[list[Trail], str, float]:
+def cache_max_bytes() -> int:
+    """The trail cache's cap: TRAIL_SCOUT_CACHE_MAX_MB (default 100)."""
+    try:
+        mb = float(os.environ.get("TRAIL_SCOUT_CACHE_MAX_MB") or DEFAULT_CACHE_MAX_MB)
+    except ValueError:
+        mb = DEFAULT_CACHE_MAX_MB
+    return int(max(mb, 0) * 1024 * 1024)
+
+
+def _mark_used(path: Path) -> None:
+    """Record a cache hit in the file's access time; its modified time stays the day it was fetched."""
+    try:
+        os.utime(path, (time.time(), path.stat().st_mtime))
+    except OSError:
+        pass
+
+
+_TRIMMING = threading.Lock()
+
+
+def trim_cache(keep: Path | None = None) -> list[Path]:
+    """Drop the places used least recently until the trail cache fits its cap. Never drops
+    `keep` (the file just written). Returns the files removed."""
+    limit = cache_max_bytes()
+    removed: list[Path] = []
+    with _TRIMMING:
+        files = []
+        for f in cache_dir().glob("trails-*.json"):
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            files.append((st.st_atime, st.st_size, f))
+        total = sum(size for _, size, _ in files)
+        for _, size, f in sorted(files):
+            if total <= limit:
+                break
+            if keep is not None and f == keep:
+                continue
+            f.unlink(missing_ok=True)
+            total -= size
+            removed.append(f)
+    return removed
+
+
+def trails_near(loc: Location, radius_km: float = 6.0, prefs: bool = True) -> tuple[list[Trail], str, float]:
     """Like nearby_trails, but widen the search (15 km, then 30 km) when nothing is mapped.
 
     Returns (trails, source, radius actually used). An empty list means OpenStreetMap has
@@ -345,18 +424,18 @@ def trails_near(loc: Location, radius_km: float = 6.0) -> tuple[list[Trail], str
     radii = [radius_km] + [r for r in WIDER_RADII_KM if r > radius_km]
     source = "OpenStreetMap"
     for r in radii:
-        trails, source = nearby_trails(loc, r)
+        trails, source = nearby_trails(loc, r, prefs)
         if trails:
             return trails, source, r
     return [], source, radii[-1]
 
 
-def _to_trails(raw: list[dict]) -> list[Trail]:
+def _to_trails(raw: list[dict], prefs: bool = True) -> list[Trail]:
     trails = [Trail(trail_id=t["trail_id"], name=t["name"], length_km=t["length_km"],
                     difficulty=t["difficulty"] or "Moderate", surroundings=t["surroundings"],
                     source="osm", distance_km=t["distance_km"], surface=t.get("surface"),
                     shape=t.get("shape")) for t in raw]
-    return apply_prefs(trails)
+    return apply_prefs(trails) if prefs else trails
 
 
 def cached_trails() -> list[Trail]:

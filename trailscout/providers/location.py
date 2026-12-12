@@ -1,6 +1,6 @@
 """Resolve where "near you" is.
 
-TRAIL_SCOUT_LOCATION (in .env or a repo secret) or --near holds either
+TRAIL_SCOUT_LOCATION (in config.json or a repo secret) or --near holds either
 "lat,lon" or a place name such as "Boulder, CO". Coordinates are rounded to 2
 decimals (about 1 km) before they reach any third-party API, and the label
 shown in reports never contains coordinates.

@@ -78,6 +78,37 @@ def get_available_time(day: date) -> Window:
                   constraint=constraint, events=schedule)
 
 
+def window_from_busy(day: date, busy: list[dict], start: str | None = None) -> Window:
+    """The same rule as get_available_time, on the runner's own calendar: busy times only
+    ({"start": "08:30", "end": "09:15"}), never titles. From `start` if the runner set one;
+    otherwise from the usual start, moved past any busy time under way then."""
+    events = sorted(({"start": b["start"], "end": b["end"], "title": "busy", "date": day.isoformat()}
+                     for b in busy if b["start"] < "12:00"), key=lambda e: (e["start"], e["end"]))
+    begin = _at(day, start or RUN_WINDOW_START)
+    cap = _at(day, LATEST_FINISH)
+    moved = ""
+    for e in events if start is None else []:
+        if _at(day, e["start"]) <= begin < _at(day, e["end"]):
+            begin = _at(day, e["end"])
+            moved = f"busy until {e['end']}, then "
+    start = begin
+    upcoming = [e for e in events if _at(day, e["start"]) >= start]
+    if upcoming:
+        first = upcoming[0]["start"]
+        before = _at(day, first) - timedelta(minutes=PRE_MEETING_BUFFER_MIN)
+        end = min(before, cap)
+        constraint = (f"{moved}your calendar is busy from {first}, less a {PRE_MEETING_BUFFER_MIN}-min "
+                      "get-ready buffer" if before <= cap else
+                      f"{moved}your calendar is busy from {first}, so capped at {LATEST_FINISH}")
+    else:
+        end = cap
+        nothing = "nothing else" if events else "nothing"
+        constraint = f"{moved}{nothing} in your calendar this morning, so capped at {LATEST_FINISH}"
+    minutes = max(0, int((end - start).total_seconds() // 60))
+    return Window(start=start.strftime("%H:%M"), end=max(end, start).strftime("%H:%M"), minutes=minutes,
+                  constraint=constraint, events=events)
+
+
 def get_demo_weather(day: date) -> WeatherSummary:
     """Mock weather, deterministic per date. WEATHER=Sunny|Shaded|Cloudy overrides it."""
     override = os.environ.get("WEATHER", "").strip().capitalize()
@@ -99,6 +130,12 @@ def surroundings_from_text(text: str) -> str:
 
 def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def custom_trail_id(name: str) -> str:
+    """The id for a trail TrailScout doesn't know. Capped so it stays within the public
+    site's 120-character limit on a logged entry's trail_id."""
+    return "custom:" + slug(name)[:100].strip("-")
 
 
 def get_demo_trails() -> list[Trail]:

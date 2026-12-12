@@ -1,7 +1,8 @@
 """One shared HTTP client for the live providers.
 
-The User-Agent is a generic app name: Overpass rejects curl-style agents, and
-nothing identifying the user is ever sent. Tests swap the transport so no
+The User-Agent names the app and its website, as the Overpass and Open-Meteo
+usage policies ask (Overpass also rejects curl-style agents). Nothing that
+identifies the person planning is ever sent. Tests swap the transport so no
 request leaves the machine.
 
 Usage:
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 import httpx
 
-USER_AGENT = "TrailScout/0.2"
+USER_AGENT = "TrailScout/0.3 (+https://trailscout.fyi)"
 _transport: httpx.BaseTransport | None = None
 
 
