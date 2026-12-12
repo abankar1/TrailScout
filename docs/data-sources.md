@@ -49,10 +49,14 @@ Overpass is slow (often 30 to 60 seconds) and often busy, so TrailScout:
 
 - caches the result per rounded location and radius in `data/cache/`. Mapped trails barely change, so a place's trails are kept 6 months (182 days). An empty result ("no trails here") is kept 30 days, so a place is re-checked as trails get mapped there.
 - caps the cache at 100 MB (`TRAIL_SCOUT_CACHE_MAX_MB`). A place is one file of at most 40 trails, about 9 KB, so 100 MB holds roughly 11,000 places. After each new place is saved, the places used least recently are dropped until the cache fits. A cache hit counts as a use; the file's age still dates from when it was fetched.
-- retries a busy server (429, 502, 503, 504) after 5 and then 15 seconds, then tries the mirror at `overpass.private.coffee`
+- asks the servers one at a time: `overpass-api.de`, then the mirrors `overpass.private.coffee` and `overpass.kumi.systems`. The next one starts as soon as a server fails, or alongside one that hasn't answered in 10 seconds (`HEDGE_AFTER_S`), since a slow server is often just queueing. The first good answer wins.
+- retries a busy server (429, 502, 503, 504) after 5 and then 15 seconds
+- treats an answer that isn't data as a failure, never as "no trails here": an HTML error page sent with status 200, or JSON whose remark says the query timed out. Neither is cached.
 - falls back to an expired cache when every server fails
 
-**Widening.** Small towns often have no mapped trails within 6 km. When the asked radius finds none, TrailScout searches 15 km and then 30 km, and notes the widening in the report.
+On 2026-12-12, `overpass-api.de` took 40 to 60 seconds per query, even for a 3 km box, and both mirrors sent error pages, so the first plan for a new place can still take a minute or two. The page shows each step while it waits, and Stop ends the plan at once ([web-ui.md](web-ui.md)).
+
+**Widening.** Small towns often have no mapped trails within 6 km. When the asked radius finds none, TrailScout searches 15 km and then 30 km, and notes the widening in the report. The page says so while it happens: "Nothing mapped within 6 km, so looking within 15 km".
 
 **Real places get real trails or none.** If nothing is mapped within 30 km, or Overpass can't be reached and nothing is cached, the plan says so and suggests no trail. It does not show the fictional demo trails, because they would read like real trails at that place. Demo trails are used only when there is no location: demo mode, `--offline`, replay, or a place that can't be found.
 

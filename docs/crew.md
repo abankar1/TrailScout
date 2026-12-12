@@ -81,7 +81,7 @@ List markers such as "1." are ignored, and so is the sign of a number, so "−7 
 Set in `trailscout/crew/llms.py`. `TrailScoutCrew` takes two model factories, judgment and writer, so the Flow can hand it hosted, Qwen or cassette models. For the hosted models:
 
 - **No `temperature` or `top_p`.** The newest models reject sampling parameters.
-- **No thinking setting.** CrewAI 1.15 offers only `enabled`, with a token budget that the current models reject, or `disabled`, which Opus 5.5 rejects. Left unset, the model uses its adaptive thinking.
+- **Thinking off for Haiku.** The agents make short, structured choices that code then checks, and thinking first made every call slower: on demo data a hosted plan took 18 s with Haiku's adaptive thinking and 13 s without, with half the output tokens, and passed every check both ways. `hosted_llm()` sends `thinking: {"type": "disabled"}` as a plain dict, since CrewAI's own config class would also send `"budget_tokens": null`. Haiku 5.5 allows it at its default effort. Other models keep their adaptive thinking: Opus 5.5 rejects `disabled`.
 - **`max_tokens=16000`.** The calls don't stream, so the ceiling stays moderate.
 - **Overrides.** `TRAIL_SCOUT_MODEL` replaces the three judgment agents' model; `TRAIL_SCOUT_WRITER_MODEL` replaces the writer's. Both default to `claude-haiku-5-5`, chosen for the public site's cost. `claude-opus-5-5` is a stronger judge at about 40 times the price.
 
