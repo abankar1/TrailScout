@@ -4,14 +4,15 @@ Checks the two things CrewAI 1.15 might not handle for the newest models:
   1. the judgment model inside a tool loop (two tool calls) with a structured
      (output_pydantic) answer
   2. the writer model on a plain-text task
-Costs a few cents. Needs ANTHROPIC_API_KEY.
+Costs well under a cent on the default models (claude-haiku-5-5). Needs ANTHROPIC_API_KEY.
 
 Decision rule: if check 1 fails with a 400 about thinking blocks or
-output_format, set TRAIL_SCOUT_MODEL=claude-opus-4-8 (in .env and the README).
+output_format, set TRAIL_SCOUT_MODEL=claude-opus-5-5 (it passed on 2026-11-27),
+and lower TRAIL_SCOUT_AGENT_DAILY_CAP on the public site to match its price.
 
 Usage:
     python scripts/smoke_test_models.py
-    TRAIL_SCOUT_MODEL=claude-opus-4-8 python scripts/smoke_test_models.py
+    TRAIL_SCOUT_MODEL=claude-opus-5-5 python scripts/smoke_test_models.py
 """
 
 from __future__ import annotations
@@ -24,12 +25,9 @@ os.environ.setdefault("CREWAI_DISABLE_TELEMETRY", "true")
 os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-try:
-    from dotenv import load_dotenv
+from trailscout import config  # noqa: E402
 
-    load_dotenv()
-except ImportError:
-    pass
+config.load()
 
 from crewai import Agent, Crew, Process, Task  # noqa: E402
 from crewai.tools import tool  # noqa: E402
@@ -82,7 +80,7 @@ def main() -> int:
     ok2 = check("writer model: plain text", Crew(agents=[w], tasks=[t2]), lambda r: len(r.raw.strip()) > 10)
 
     if not ok1:
-        print("\nDecision rule: set TRAIL_SCOUT_MODEL=claude-opus-4-8 and re-run this script.")
+        print("\nDecision rule: set TRAIL_SCOUT_MODEL=claude-opus-5-5 and re-run this script.")
     return 0 if ok1 and ok2 else 1
 
 

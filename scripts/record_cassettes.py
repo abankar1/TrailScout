@@ -27,14 +27,11 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("CREWAI_DISABLE_TELEMETRY", "true")
 os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
 os.environ.setdefault("OTEL_SDK_DISABLED", "true")
-os.environ.pop("WEATHER", None)  # the cassettes use the date's own demo weather
 
-try:
-    from dotenv import load_dotenv
+from trailscout import config  # noqa: E402
 
-    load_dotenv(ROOT / ".env")
-except ImportError:
-    pass
+config.load()
+os.environ.pop("WEATHER", None)  # the cassettes use the date's own demo weather, whatever config.json says
 
 from trailscout.crew import llms  # noqa: E402
 from trailscout.flow import run_plan  # noqa: E402

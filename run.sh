@@ -8,41 +8,44 @@
 #   ./run.sh --llm qwen --near "Boulder, CO"   # local Qwen, live data near a place (starts and stops Ollama)
 #   ./run.sh --llm rules --offline    # demo data, no network, no model
 #   ./run.sh --llm qwen --effort long --minutes 75 --km 9   # your own choices instead of the coach's
+#   ./run.sh --llm rules --hike --offline   # a hike: walking pace and hike-length targets
 #   ./run.sh ui                       # the web UI on http://127.0.0.1:8000
 #   ./run.sh log --trail "Mesa Trail" --minutes 52 --effort easy
+#   ./run.sh log --trail "Mesa Trail" --minutes 95 --effort moderate --hike
 #   ./run.sh record                   # re-record the replay cassettes with local Qwen
 #   ./run.sh test                     # run the test suite
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
-# --- Answers saved in .env --------------------------------------------------
+# --- Answers saved in config.json -------------------------------------------
 
-env_value() { # env_value KEY: the value from the environment, else from .env
+env_value() { # env_value KEY: the value from the environment, else from config.json
   local current="${!1:-}"
   if [ -n "$current" ]; then
     echo "$current"
-  elif [ -f .env ]; then
-    grep -E "^$1=" .env | tail -n 1 | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+  elif [ -f config.json ]; then
+    TS_KEY="$1" python3 -c 'import json, os
+value = json.load(open("config.json")).get(os.environ["TS_KEY"])
+print("" if value is None else str(value).lower() if isinstance(value, bool) else value)' 2>/dev/null
   fi
 }
 
-save_env() { # save_env KEY VALUE: set KEY in .env (gitignored), creating it if needed
-  local key="$1" value="$2" line tmp done=0
-  [ -f .env ] || { [ -f .env.example ] && cp .env.example .env || touch .env; }
-  tmp="$(mktemp)"
-  while IFS= read -r line || [ -n "$line" ]; do
-    if [ "$done" = 0 ] && [[ "$line" =~ ^#?\ ?$key= ]]; then
-      echo "$key=\"$value\""
-      done=1
-    else
-      echo "$line"
-    fi
-  done < .env > "$tmp"
-  [ "$done" = 1 ] || echo "$key=\"$value\"" >> "$tmp"
-  mv "$tmp" .env
-  chmod 600 .env
-  echo "Saved $key to .env." >&2
+save_env() { # save_env KEY VALUE: set KEY in config.json (gitignored), creating it from config.example.json
+  TS_KEY="$1" TS_VALUE="$2" python3 -c 'import json, os
+path = "config.json"
+start = path if os.path.exists(path) else "config.example.json"
+data = json.load(open(start)) if os.path.exists(start) else {}
+if start != path:
+    data["_note"] = "Your settings. Gitignored and never committed. Each key is an environment variable; the environment wins."
+data[os.environ["TS_KEY"]] = os.environ["TS_VALUE"]
+tmp = path + ".tmp"
+with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+os.replace(tmp, path)
+os.chmod(path, 0o600)' || { echo "Could not save $1 to config.json." >&2; return 1; }
+  echo "Saved $1 to config.json." >&2
 }
 
 # --- Question helpers ---------------------------------------------------------
@@ -97,16 +100,20 @@ NUMBER_RE='^[0-9]+([.][0-9]+)?$'
 
 # --- The questions ------------------------------------------------------------
 
-ask_where_and_when() {
-  local saved_location location radius
+ask_where_and_when() { # ask_where_and_when run|hike
+  local saved_location location radius verb=running
+  if [ "$1" = hike ]; then
+    args+=(--hike)
+    verb=hiking
+  fi
   saved_location="$(env_value TRAIL_SCOUT_LOCATION)"
-  location="$(ask "Where are you running? A place (\"Boulder, CO\") or lat,lon; \"demo\" for demo data" \
+  location="$(ask "Where are you $verb? A place (\"Boulder, CO\") or lat,lon; \"demo\" for demo data" \
     "${saved_location:-demo}")"
   if [ "$location" = demo ]; then
     args+=(--offline)
   else
     args+=(--near "$location")
-    if [ "$location" != "$saved_location" ] && ask_yes "Save \"$location\" as your default location in .env?" y; then
+    if [ "$location" != "$saved_location" ] && ask_yes "Save \"$location\" as your default location in config.json?" y; then
       save_env TRAIL_SCOUT_LOCATION "$location"
     fi
     radius="$(ask_matching "How far to search for trails, in km" "$(r="$(env_value TRAIL_SCOUT_RADIUS_KM)"; echo "${r:-6}")" \
@@ -119,9 +126,16 @@ ask_where_and_when() {
 
 TIME_RE='^([01][0-9]|2[0-3]):[0-5][0-9]$'
 
+ask_calendar() { # when a calendar sets the time: the made-up sample year instead of the demo week
+  if [ -f data/sample-calendar.ics ] && ask_yes "Use the sample calendar (a made-up year of meetings) instead of the demo week?" n; then
+    args+=(--calendar data/sample-calendar.ics)
+  fi
+}
+
 ask_own_choices() { # by default the coach picks effort and minutes, and the calendar the time
   local effort minutes km start end
   if ask_yes "Let TrailScout choose the effort and duration, and your calendar the time?" y; then
+    ask_calendar
     return
   fi
   echo "Leave any answer blank to let TrailScout (or your calendar) decide it." >&2
@@ -136,6 +150,7 @@ ask_own_choices() { # by default the coach picks effort and minutes, and the cal
   if [ -n "$start" ]; then args+=(--start "$start"); fi
   end="$(ask_matching "Back by (HH:MM)?" "" "^$|$TIME_RE" "Use the form 08:00, or leave it blank.")"
   if [ -n "$end" ]; then args+=(--end "$end"); fi
+  if [ -z "$start" ] || [ -z "$end" ]; then ask_calendar; fi
 }
 
 ask_replay_day() {
@@ -163,7 +178,7 @@ ask_api_key() { # succeeds when an API key for the hosted models is available fo
   echo >&2
   [ -n "$key" ] || return 1
   export ANTHROPIC_API_KEY="$key"
-  if ask_yes "Save the key in .env (gitignored) for next time?" n; then
+  if ask_yes "Save the key in config.json (gitignored) for next time?" n; then
     save_env ANTHROPIC_API_KEY "$key"
   fi
 }
@@ -184,24 +199,35 @@ check_ollama() {
 }
 
 ask_plan() {
-  local planner
+  local kind=run planner
   args=()
-  planner="$(ask_choice "Who should plan it?" 1 \
-    "Replay a recorded crew run (demo data, no model, instant)" \
-    "Local Qwen through Ollama (free, takes a few minutes)" \
-    "Hosted models (need an API key, cost a few cents)" \
-    "The free rules (no model calls)")"
+  if [ "$(ask_choice "Run or hike?" 1 run "hike (walking pace)")" != run ]; then kind=hike; fi
+  if [ "$kind" = run ]; then
+    planner="$(ask_choice "Who should plan it?" 1 \
+      "Local Qwen through Ollama (free, takes a few minutes)" \
+      "Replay a recorded crew run (demo data, no model, instant)" \
+      "Hosted models (need an API key, cost a few cents)" \
+      "The free rules (no model calls)")"
+  else
+    echo "The replays are recorded run plans, so a hike is planned by one of these." >&2
+    planner="$(ask_choice "Who should plan it?" 1 \
+      "Local Qwen through Ollama (free, takes a few minutes)" \
+      "Hosted models (need an API key, cost a few cents)" \
+      "The free rules (no model calls)")"
+  fi
   case "$planner" in
     Replay*)
       args+=(--llm replay)
       ask_replay_day
       ;;
     Local*)
-      if ! check_ollama; then
-        exit 1
+      if check_ollama; then
+        args+=(--llm qwen)
+      else
+        echo "Using the free rules instead." >&2
+        args+=(--llm rules)
       fi
-      args+=(--llm qwen)
-      ask_where_and_when
+      ask_where_and_when "$kind"
       ;;
     Hosted*)
       if ask_api_key; then
@@ -210,11 +236,11 @@ ask_plan() {
         echo "No key entered; using the free rules." >&2
         args+=(--llm rules)
       fi
-      ask_where_and_when
+      ask_where_and_when "$kind"
       ;;
     *)
       args+=(--llm rules)
-      ask_where_and_when
+      ask_where_and_when "$kind"
       ;;
   esac
 
@@ -225,12 +251,16 @@ ask_plan() {
 }
 
 ask_log() {
-  local trail km notes
+  local trail km notes verb=run
   args=(log)
 
+  if [ "$(ask_choice "Was it a run or a hike?" 1 run hike)" = hike ]; then
+    args+=(--hike)
+    verb=hike
+  fi
   trail=""
   while [ -z "$trail" ]; do
-    trail="$(ask "Which trail did you run? (name or trail id)" "")"
+    trail="$(ask "Which trail did you $verb? (name or trail id)" "")"
     [ -n "$trail" ] || echo "  Enter the trail's name." >&2
   done
   args+=(--trail "$trail")
@@ -246,11 +276,11 @@ ask_log() {
 
 args=("$@")
 if [ $# -eq 0 ] && [ -t 0 ]; then
-  case "$(ask_choice "What would you like to do?" 1 "Plan a run" "Open the web UI" "Log a run I did" \
+  case "$(ask_choice "What would you like to do?" 1 "Plan a run or hike" "Open the web UI" "Log a run or hike I did" \
     "Record the replay cassettes with local Qwen" "Run the tests")" in
-    "Plan a run") ask_plan ;;
-    "Open the web UI") args=(ui) ;;
-    "Log a run I did") ask_log ;;
+    "Plan a run or hike") ask_plan ;;
+    "Open the web UI") args=(ui --open) ;;
+    "Log a run or hike I did") ask_log ;;
     "Record the replay cassettes"*)
       if ! check_ollama; then
         exit 1

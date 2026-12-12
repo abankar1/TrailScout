@@ -1,0 +1,23 @@
+{
+  "_note": "Copy this file to config.json (gitignored) and fill in what you need. Each key is the environment variable of the same name; one set in the environment wins. Empty values are ignored. Details: docs/operations.md#configuration",
+  "ANTHROPIC_API_KEY": "",
+  "TRAIL_SCOUT_LOCATION": "",
+  "TRAIL_SCOUT_RADIUS_KM": 6,
+  "TRAIL_SCOUT_MODEL": "claude-haiku-5-5",
+  "TRAIL_SCOUT_WRITER_MODEL": "claude-haiku-5-5",
+  "TRAIL_SCOUT_QWEN_MODEL": "qwen3.8:27b",
+  "OLLAMA_HOST": "http://localhost:11434",
+  "TRAIL_SCOUT_QWEN_CONTEXT": 32768,
+  "TRAIL_SCOUT_CACHE_MAX_MB": 100,
+  "WEATHER": "",
+  "TRAIL_SCOUT_PUBLIC": false,
+  "TRAIL_SCOUT_AGENT_DAILY_CAP": "",
+  "TRAIL_SCOUT_PASSPHRASE": "",
+  "TRAIL_SCOUT_CLIENT_IP_HEADER": "",
+  "TRAIL_SCOUT_OVERPASS_URL": "",
+  "TRAIL_SCOUT_RUN_LOG": "",
+  "TRAIL_SCOUT_CACHE_DIR": "",
+  "TRAIL_SCOUT_PREFS": "",
+  "TRAIL_SCOUT_SCHEDULE": "",
+  "TRAIL_SCOUT_CASSETTES": ""
+}
