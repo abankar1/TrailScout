@@ -11,7 +11,8 @@ Results are cached per rounded location (about 1 km) and radius in data/cache/ (
 trails barely change, so a place's trails are kept 6 months, and "no trails here" 30 days.
 The cache is capped (TRAIL_SCOUT_CACHE_MAX_MB, default 100 MB, at most 40 trails or about
 9 KB a place); past the cap the places used least recently are dropped first. Overpass is
-slow (often 30-60 s) and asks clients to be gentle.
+slow (often 30-60 s) and asks clients to be gentle: the servers are asked one at a time,
+and the next one only when the current one fails or hasn't answered in HEDGE_AFTER_S.
 
 data/trail_prefs.csv (optional) lets you block trails or mark favorites:
     trail,status,note
@@ -31,6 +32,7 @@ import math
 import os
 import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 import httpx
@@ -41,10 +43,12 @@ from .location import Location
 
 OVERPASS_URLS = [u.strip() for u in os.environ.get(
     "TRAIL_SCOUT_OVERPASS_URL",
-    "https://overpass-api.de/api/interpreter,https://overpass.private.coffee/api/interpreter",
+    "https://overpass-api.de/api/interpreter,https://overpass.private.coffee/api/interpreter,"
+    "https://overpass.kumi.systems/api/interpreter",
 ).split(",") if u.strip()]
 RETRY_STATUS = {429, 502, 503, 504}
 BACKOFF_S = (5, 15)
+HEDGE_AFTER_S = 10.0               # a server this slow is often just queueing: ask the next one too
 ELEVATION_URL = "https://api.open-meteo.com/v1/elevation"
 ROOT = Path(__file__).resolve().parents[2]
 DAY_S = 24 * 3600
@@ -128,26 +132,80 @@ out tags geom;
 out geom;"""
 
 
-def fetch_overpass(box: tuple[float, float, float, float], sleep=time.sleep) -> dict:
-    """Try each endpoint, backing off when a server is busy (429/502/503/504) or unreachable."""
-    query = overpass_query(box)
+class OverpassError(Exception):
+    """A server answered, but not with data: an error page, or a query that timed out."""
+
+
+def overpass_json(r: httpx.Response) -> dict:
+    """The answer's data. Overpass reports some failures with status 200: an HTML error
+    page, or JSON whose remark says the query timed out (with no or partial elements).
+    Neither may be taken, or cached, as "no trails here"."""
+    try:
+        data = r.json()
+    except ValueError:
+        raise OverpassError("not JSON (an error page)") from None
+    remark = str(data.get("remark") or "")
+    if "error" in remark.lower() or "timed out" in remark.lower():
+        raise OverpassError(remark[:120])
+    return data
+
+
+def ask_overpass(url: str, query: str, sleep=time.sleep) -> dict:
+    """One server, backing off when it is busy (429/502/503/504) or unreachable."""
     last: Exception | None = None
-    for url in OVERPASS_URLS:
-        for attempt in range(len(BACKOFF_S) + 1):
-            try:
-                with http.client(timeout=httpx.Timeout(100.0, connect=10.0)) as c:
-                    r = c.post(url, data={"data": query})
-                if r.status_code in RETRY_STATUS:
-                    raise httpx.HTTPStatusError(f"{r.status_code} busy", request=r.request, response=r)
-                r.raise_for_status()
-                return r.json()
-            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
-                last = exc
-                status = getattr(getattr(exc, "response", None), "status_code", None)
-                if status is not None and status not in RETRY_STATUS:
-                    break  # a real error from this server; try the next one
-                if attempt < len(BACKOFF_S):
-                    sleep(BACKOFF_S[attempt])
+    for attempt in range(len(BACKOFF_S) + 1):
+        try:
+            with http.client(timeout=httpx.Timeout(100.0, connect=10.0)) as c:
+                r = c.post(url, data={"data": query})
+            if r.status_code in RETRY_STATUS:
+                raise httpx.HTTPStatusError(f"{r.status_code} busy", request=r.request, response=r)
+            r.raise_for_status()
+            return overpass_json(r)
+        except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+            last = exc
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status is not None and status not in RETRY_STATUS:
+                raise  # a real error from this server
+            if attempt < len(BACKOFF_S):
+                sleep(BACKOFF_S[attempt])
+    raise last or OverpassError("no answer")
+
+
+def fetch_overpass(box: tuple[float, float, float, float], sleep=time.sleep) -> dict:
+    """Ask the servers in turn: the next one starts when the last has failed, or has been
+    quiet for HEDGE_AFTER_S. The first good answer wins; a slower request still running
+    is left to finish in the background. While waiting, a stopped plan ends at once."""
+    from .. import progress
+
+    query = overpass_query(box)
+    urls = iter(OVERPASS_URLS)
+    pool = ThreadPoolExecutor(max(1, len(OVERPASS_URLS)), thread_name_prefix="overpass")
+    pending: set = set()
+    last: Exception | None = None
+
+    def ask_next() -> None:
+        url = next(urls, None)
+        if url:
+            pending.add(pool.submit(ask_overpass, url, query, sleep))
+
+    try:
+        ask_next()
+        quiet = 0.0
+        while pending:
+            done, _ = wait(pending, timeout=1.0, return_when=FIRST_COMPLETED)
+            progress.step()
+            for future in done:
+                pending.discard(future)
+                try:
+                    return future.result()
+                except (httpx.HTTPError, OverpassError) as exc:
+                    last = exc
+            quiet += 1.0
+            if done or quiet >= HEDGE_AFTER_S:     # a server failed, or the ones asked are slow
+                ask_next()
+                quiet = 0.0
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     raise last or RuntimeError("no Overpass endpoint configured")
 
 
@@ -421,9 +479,13 @@ def trails_near(loc: Location, radius_km: float = 6.0, prefs: bool = True) -> tu
     Returns (trails, source, radius actually used). An empty list means OpenStreetMap has
     no usable trails even at the widest radius.
     """
+    from .. import progress
+
     radii = [radius_km] + [r for r in WIDER_RADII_KM if r > radius_km]
     source = "OpenStreetMap"
-    for r in radii:
+    for i, r in enumerate(radii):
+        progress.step(f"Looking for trails within {r:g} km on OpenStreetMap" if i == 0 else
+                      f"Nothing mapped within {radii[i - 1]:g} km, so looking within {r:g} km")
         trails, source = nearby_trails(loc, r, prefs)
         if trails:
             return trails, source, r
