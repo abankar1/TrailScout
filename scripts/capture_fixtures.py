@@ -23,8 +23,8 @@ import httpx
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from trail_scout import tools  # noqa: E402
-from trail_scout.providers import http, location, trails, weather  # noqa: E402
+from trailscout import tools  # noqa: E402
+from trailscout.providers import http, location, trails, weather  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures"
 

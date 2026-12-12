@@ -7,10 +7,10 @@ from datetime import date
 
 import pytest
 
-from trail_scout import cassettes
-from trail_scout import flow as flow_mod
-from trail_scout.decision_tree import build_tree, render_text
-from trail_scout.models import SessionTarget
+from trailscout import cassettes
+from trailscout import flow as flow_mod
+from trailscout.decision_tree import build_tree, render_text
+from trailscout.models import SessionTarget
 
 RECORDED = [s.day for s in cassettes.list_scenarios()]
 
@@ -109,12 +109,12 @@ def test_tree_dead_end_when_nothing_fits(monkeypatch, tmp_path):
 def client():
     from fastapi.testclient import TestClient
 
-    from trail_scout.web.app import app
+    from trailscout.web.app import app
     return TestClient(app)
 
 
 def test_api_options(client, monkeypatch):
-    from trail_scout.crew import llms
+    from trailscout.crew import llms
     monkeypatch.setattr(llms, "qwen_status", lambda: (False, "not running"))
     body = client.get("/api/options").json()
     assert body["default"] == "replay"
@@ -146,8 +146,8 @@ FAKE_GEOCODE = [
 
 
 def test_api_places_suggests_places(client, monkeypatch):
-    from trail_scout.providers import location
-    from trail_scout.web import app as web
+    from trailscout.providers import location
+    from trailscout.web import app as web
 
     web._places.cache_clear()
     monkeypatch.setattr(location, "_lookup", lambda name, count=10: FAKE_GEOCODE if name == "boul" else [])
@@ -162,8 +162,8 @@ def test_api_places_suggests_places(client, monkeypatch):
 
 
 def test_api_places_survives_a_network_error(client, monkeypatch):
-    from trail_scout.providers import location
-    from trail_scout.web import app as web
+    from trailscout.providers import location
+    from trailscout.web import app as web
 
     web._places.cache_clear()
 
@@ -175,7 +175,7 @@ def test_api_places_survives_a_network_error(client, monkeypatch):
 
 
 def test_api_plan_rejects_an_unknown_place(client, monkeypatch):
-    from trail_scout.providers import location
+    from trailscout.providers import location
 
     monkeypatch.setattr(location, "_lookup", lambda name, count=10: [])
     r = client.post("/api/plan", json={"backend": "rules", "day": "2026-12-13", "near": "anything"})

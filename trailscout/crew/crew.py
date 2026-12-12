@@ -6,15 +6,22 @@
   brief_task       (writer model)   -> markdown brief, checked: no number that isn't in the plan
 
 The models come from factories, so the same crew runs on the hosted models, a
-local Qwen or a replay cassette (see llms.py and trail_scout/cassettes.py).
+local Qwen or a replay cassette (see llms.py and trailscout/cassettes.py).
+
+A run plan reads config/agents.yaml and config/tasks.yaml. A hike plan
+(activity="hike") reads config/agents_hike.yaml and config/tasks_hike.yaml: the
+same agents and tasks, briefed for walking pace, answering with HikeTarget and
+HikeConditionsReport, and scoring at hiking pace. The run files and models stay
+exactly as they are, because the replay cassettes were recorded with them.
 
 The Flow builds the crew with today's candidates, then calls kickoff() with
-the precomputed facts as inputs (see trail_scout/flow.py).
+the precomputed facts as inputs (see trailscout/flow.py).
 
 Usage:
     crew = TrailScoutCrew(trails=state.trails, load=state.load, window_minutes=90, verbose=True,
                           judgment=qwen_llm, writer=qwen_llm, facts=inputs)
     result = crew.crew().kickoff(inputs={...})
+    crew = TrailScoutCrew(..., activity="hike")    # the hike prompts; inputs also need "hike_minutes"
 """
 
 from __future__ import annotations
@@ -27,7 +34,8 @@ from crewai.agents.agent_builder.base_agent import BaseAgent
 from crewai.project import CrewBase, agent, crew, task
 
 from .. import scoring
-from ..models import ConditionsReport, SessionTarget, Trail, TrailPick, TrainingLoad
+from ..models import (ConditionsReport, HikeConditionsReport, HikeTarget, SessionTarget, Trail, TrailPick,
+                      TrainingLoad)
 from .guardrails import make_brief_guardrail, make_pick_guardrail, make_target_guardrail, numbers_in, times_in
 from .llms import judgment_llm, writer_llm
 from .tools import ScoreTrailsTool
@@ -35,7 +43,7 @@ from .tools import ScoreTrailsTool
 
 @CrewBase
 class TrailScoutCrew:
-    """Trail-Scout crew."""
+    """TrailScout crew."""
 
     agents_config = "config/agents.yaml"
     tasks_config = "config/tasks.yaml"
@@ -53,21 +61,30 @@ class TrailScoutCrew:
     brief_check: Any
     asked_effort: str | None = None
     asked_minutes: int | None = None
+    activity: str = "run"
 
     def __init__(self, *, trails: list[Trail] | None = None, load: TrainingLoad | None = None,
                  window_minutes: int = 0, verbose: bool = True,
                  judgment: Callable[[], Any] | None = None, writer: Callable[[], Any] | None = None,
-                 facts: dict | None = None, effort: str | None = None, minutes: int | None = None) -> None:
+                 facts: dict | None = None, effort: str | None = None, minutes: int | None = None,
+                 activity: str = "run") -> None:
         # Set before @CrewBase builds the agents, which happens right after __init__.
         self.trails, self.load, self.window_minutes, self.verbose = trails or [], load, window_minutes, verbose
         self.judgment, self.writer = judgment or judgment_llm, writer or writer_llm
         self.facts = facts or {}
         self.asked_effort, self.asked_minutes = effort, minutes   # the runner's own choices, if any
+        self.activity = "hike" if activity == "hike" else "run"
+        if self.activity == "hike":
+            # CrewBase loads the YAML from these paths right after __init__ (crewai 1.15.44,
+            # crew_base.load_configurations), so a hike crew gets the hike prompts; the run
+            # files are never touched. tests/test_hikes.py checks that this still works.
+            self.original_agents_config_path = "config/agents_hike.yaml"
+            self.original_tasks_config_path = "config/tasks_hike.yaml"
         self._brief_guard, self.brief_check = make_brief_guardrail(self._brief_allowed, max_retries=2)
 
     def _brief_allowed(self) -> tuple[set[float], set[int]]:
         """Numbers and clock times the brief may use: the facts given to the crew, the earlier
-        answers, the picked trails, and each start time plus each run time."""
+        answers, the picked trails, and each start time plus each run (or hike) time."""
         texts = [json.dumps(self.facts, default=str)]
         outputs = [t.output for t in (self.coach_task(), self.conditions_task(), self.selection_task())]
         for out in outputs:
@@ -81,7 +98,7 @@ class TrailScoutCrew:
         if isinstance(pick, TrailPick):
             for trail in filter(None, (by_id.get(i) for i in [pick.trail_id, *pick.alternatives])):
                 texts.append(trail.model_dump_json())
-                run_minutes.append(scoring.estimate_minutes(trail))
+                run_minutes.append(scoring.estimate_minutes(trail, self.activity))
         numbers = set().union(*(numbers_in(t) for t in texts))
         times = set().union(*(times_in(t) for t in texts))
         starts = times_in(str(self.facts.get("window_start", "")))
@@ -102,7 +119,8 @@ class TrailScoutCrew:
 
     @agent
     def trail_selector(self) -> Agent:
-        tool = ScoreTrailsTool(trails=self.trails, load=self.load, max_minutes=self.window_minutes)
+        tool = ScoreTrailsTool.for_activity(self.activity, trails=self.trails, load=self.load,
+                                            max_minutes=self.window_minutes)
         return Agent(config=self.agents_config["trail_selector"], llm=self.judgment(), tools=[tool],
                      allow_delegation=False, max_iter=6, verbose=self.verbose)
 
@@ -113,20 +131,23 @@ class TrailScoutCrew:
 
     @task
     def coach_task(self) -> Task:
-        return Task(config=self.tasks_config["coach_task"], output_pydantic=SessionTarget,
+        hike = self.activity == "hike"
+        return Task(config=self.tasks_config["coach_task"], output_pydantic=HikeTarget if hike else SessionTarget,
                     guardrail=make_target_guardrail(self.window_minutes, effort=self.asked_effort,
-                                                    minutes=self.asked_minutes),
+                                                    minutes=self.asked_minutes, activity=self.activity),
                     guardrail_max_retries=2)
 
     @task
     def conditions_task(self) -> Task:
-        return Task(config=self.tasks_config["conditions_task"], output_pydantic=ConditionsReport)
+        hike = self.activity == "hike"
+        return Task(config=self.tasks_config["conditions_task"],
+                    output_pydantic=HikeConditionsReport if hike else ConditionsReport)
 
     @task
     def selection_task(self) -> Task:
         return Task(config=self.tasks_config["selection_task"], output_pydantic=TrailPick,
                     context=[self.coach_task(), self.conditions_task()],
-                    guardrail=make_pick_guardrail(self.trails, self.window_minutes),
+                    guardrail=make_pick_guardrail(self.trails, self.window_minutes, activity=self.activity),
                     guardrail_max_retries=2)
 
     @task

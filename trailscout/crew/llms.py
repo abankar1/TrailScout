@@ -2,22 +2,24 @@
 
   replay  recorded answers from a cassette (data/cassettes/); no model, free (default)
   qwen    a local Qwen model through Ollama; free, needs Ollama installed and the model pulled.
-          If Ollama isn't running, Trail-Scout starts `ollama serve` for the run and stops it
+          If Ollama isn't running, TrailScout starts `ollama serve` for the run and stops it
           when the process exits (a server you started yourself is left alone).
-  hosted  the hosted model API (claude-opus-5-5 + claude-haiku-5-5); needs ANTHROPIC_API_KEY
+  hosted  the hosted model API (claude-haiku-5-5 for every agent by default); needs ANTHROPIC_API_KEY
   rules   no crew at all: the deterministic rules path (handled by the Flow)
 
 Each live backend has two tiers: a judgment model for the coach, conditions
-analyst and trail selector, and a writer model for the brief.
+analyst and trail selector, and a writer model for the brief. On the hosted API
+both default to claude-haiku-5-5: under a cent a plan, and the guardrails check
+every number it returns. Set TRAIL_SCOUT_MODEL for a stronger judge.
 
 Settings that matter for the hosted models through CrewAI 1.15:
   - no temperature / top_p: the newest models reject sampling parameters
   - no thinking config: CrewAI only accepts enabled/disabled, which the newest
-    Opus rejects; left unset, the model uses adaptive thinking
+    models reject or limit; left unset, Haiku and Opus use adaptive thinking
   - max_tokens 16000: calls are non-streaming, so keep the ceiling moderate
 
 Usage:
-    TRAIL_SCOUT_MODEL=claude-opus-4-8 python main.py --llm hosted   # swap the hosted judgment model
+    TRAIL_SCOUT_MODEL=claude-opus-5-5 python main.py --llm hosted   # a stronger hosted judgment model
     TRAIL_SCOUT_QWEN_MODEL=qwen3.8:27b python main.py --llm qwen    # pick the Ollama model
     OLLAMA_HOST=http://gpu-box:11434 python main.py --llm qwen      # a remote Ollama
     TRAIL_SCOUT_QWEN_CONTEXT=65536 python main.py --llm qwen         # if Ollama serves a larger context
@@ -51,9 +53,9 @@ class _QuietTokenEstimate(logging.Filter):
 logging.getLogger("crewai.llms.base_llm").addFilter(_QuietTokenEstimate())
 
 BACKENDS = ("replay", "qwen", "hosted", "rules")
-DEFAULT_BACKEND = "replay"
+DEFAULT_BACKEND = "qwen"   # on your machine; the public website defaults to agent mode (hosted)
 
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "claude-haiku-5-5"
 DEFAULT_WRITER_MODEL = "claude-haiku-5-5"
 DEFAULT_QWEN_MODEL = "qwen3.8:27b"
 MAX_TOKENS = 16000
@@ -121,6 +123,15 @@ def qwen_status() -> tuple[bool, str]:
     if not _model_on_disk(model):
         return False, f"{model} is not pulled (run `ollama pull {model}`)"
     return True, f"{model}; Ollama starts when needed"
+
+
+def local_default() -> tuple[str, str | None]:
+    """Who plans when nobody chose: local Qwen, or the rules when Qwen can't run here,
+    with a note saying why."""
+    ok, why = qwen_status()
+    if ok:
+        return "qwen", None
+    return "rules", f"Local Qwen can't run here ({why}), so the rules planned this. Choose with --llm."
 
 
 _started: subprocess.Popen | None = None
@@ -208,7 +219,7 @@ def stop_started_ollama() -> None:
 def backend_label(backend: str) -> str:
     if backend == "hosted":
         judge, writer = model_names()
-        return f"hosted models ({judge} + {writer})"
+        return f"hosted models ({judge})" if judge == writer else f"hosted models ({judge} + {writer})"
     if backend == "qwen":
         return f"local Qwen ({qwen_model()} via Ollama)"
     return {"replay": "replay cassette", "rules": "rules"}.get(backend, backend)

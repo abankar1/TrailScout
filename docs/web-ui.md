@@ -1,8 +1,8 @@
 ---
 type: Guide
 title: Web UI and Decision Tree
-description: Trail-Scout's local web UI (FastAPI and one HTML page), its JSON API, and the decision tree shown after a trail is picked.
-resource: trail_scout/web/app.py
+description: TrailScout's local web UI (FastAPI and one HTML page), its JSON API, and the decision tree shown after a trail is picked.
+resource: trailscout/web/app.py
 tags: [ui, fastapi, decision-tree]
 status: active
 timestamp: "2026-12-06T00:00:00Z"
@@ -36,7 +36,7 @@ A local model takes a few minutes, so the button shows progress. The server runs
 
 ## The decision tree
 
-`trail_scout/decision_tree.py` turns a finished plan into the chain of questions the planner answered. Each node says who answered it: the calendar, the trail data, an agent with its model, the rules, or "you" for a choice you made ("you + coach" when you set only the effort or only the minutes).
+`trailscout/decision_tree.py` turns a finished plan into the chain of questions the planner answered. Each node says who answered it: the calendar, the trail data, an agent with its model, the rules, or "you" for a choice you made ("you + coach" when you set only the effort or only the minutes).
 
 1. **Free time this morning?** The window, from the calendar. If no trail fits, the tree ends here at a dead end.
 2. **Which trails fit the window?** How many candidates survive, and from where.
@@ -62,5 +62,5 @@ A plan that can't run as asked, such as replaying a day with no cassette, replay
 - [Model Backends and Replay Cassettes](models-and-replay.md)
 - [Architecture](architecture.md)
 - [Scoring](scoring.md)
-- [Running and Operating Trail-Scout](operations.md)
+- [Running and Operating TrailScout](operations.md)
 - [Documentation Index](index.md)

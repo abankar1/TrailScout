@@ -1,6 +1,6 @@
-"""Trail-Scout web UI: a FastAPI app serving one page and a small JSON API.
+"""TrailScout web UI: a FastAPI app serving one page and a small JSON API.
 
-  GET  /              the page (trail_scout/web/static/index.html)
+  GET  /              the page (trailscout/web/static/index.html)
   GET  /api/options   planners and whether each can run, recorded replay days
   GET  /api/places    place suggestions for the Where field (?q=boul)
   POST /api/plan      plan a morning; returns the pick, brief, trace and decision tree
@@ -11,7 +11,7 @@ The server binds to 127.0.0.1 by default: it is a local tool, not a website.
 Usage:
     python main.py ui                     # http://127.0.0.1:8000
     python main.py ui --port 8080
-    uvicorn trail_scout.web.app:app --reload
+    uvicorn trailscout.web.app:app --reload
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ from ..providers import location  # noqa: E402
 from ..recommend import format_report, planner_label  # noqa: E402
 
 STATIC = Path(__file__).parent / "static"
-app = FastAPI(title="Trail-Scout", docs_url=None, redoc_url=None)
+app = FastAPI(title="TrailScout", docs_url=None, redoc_url=None)
 _plan_lock = threading.Lock()  # one plan at a time: a local model can only do one anyway
 
 

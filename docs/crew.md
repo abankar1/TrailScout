@@ -1,8 +1,8 @@
 ---
 type: Agent Design
 title: The Crew
-description: Trail-Scout's four CrewAI agents, their tasks, models and outputs, the Score trails tool, the guardrails on the coach, selector and brief, and model settings that matter on CrewAI 1.15.
-resource: trail_scout/crew/crew.py
+description: TrailScout's four CrewAI agents, their tasks, models and outputs, the Score trails tool, the guardrails on the coach, selector and brief, and model settings that matter on CrewAI 1.15.
+resource: trailscout/crew/crew.py
 tags: [crewai, agents, guardrails, models]
 status: active
 timestamp: "2026-12-06T00:00:00Z"
@@ -27,11 +27,11 @@ The selection task gets the coach's and the analyst's outputs as context; the br
 
 ## The Score trails tool
 
-`ScoreTrailsTool` (`trail_scout/crew/tools.py`) takes `target_minutes`, `preference`, `effort` and optional `exclude_ids`, and returns up to 10 ranked rows as JSON, each with its score breakdown. It scores only the trails that fit today's window, using the shared function described in [scoring.md](scoring.md). The model chooses the inputs; the numbers come back from code.
+`ScoreTrailsTool` (`trailscout/crew/tools.py`) takes `target_minutes`, `preference`, `effort` and optional `exclude_ids`, and returns up to 10 ranked rows as JSON, each with its score breakdown. It scores only the trails that fit today's window, using the shared function described in [scoring.md](scoring.md). The model chooses the inputs; the numbers come back from code.
 
 ## The guardrails
 
-Three of the four answers are checked in code before anything is reported (`trail_scout/crew/guardrails.py`). Each failure goes back to the agent as an error, with up to 2 retries.
+Three of the four answers are checked in code before anything is reported (`trailscout/crew/guardrails.py`). Each failure goes back to the agent as an error, with up to 2 retries.
 
 ### The coach's target
 
@@ -66,7 +66,7 @@ List markers such as "1." are ignored, and so is the sign of a number, so "−7 
 
 ## Model settings on CrewAI 1.15
 
-Set in `trail_scout/crew/llms.py`. `TrailScoutCrew` takes two model factories, judgment and writer, so the Flow can hand it hosted, Qwen or cassette models. For the hosted models:
+Set in `trailscout/crew/llms.py`. `TrailScoutCrew` takes two model factories, judgment and writer, so the Flow can hand it hosted, Qwen or cassette models. For the hosted models:
 
 - **No `temperature` or `top_p`.** The newest models reject sampling parameters.
 - **No thinking setting.** CrewAI 1.15 accepts only `enabled` or `disabled`, and Opus 5.5 rejects both. Left unset, the model uses its adaptive thinking.
@@ -89,5 +89,5 @@ Set in `trail_scout/crew/llms.py`. `TrailScoutCrew` takes two model factories, j
 - [Architecture](architecture.md)
 - [Scoring](scoring.md)
 - [Model Backends and Replay Cassettes](models-and-replay.md)
-- [Running and Operating Trail-Scout](operations.md)
+- [Running and Operating TrailScout](operations.md)
 - [Documentation Index](index.md)

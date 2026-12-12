@@ -5,8 +5,8 @@ error back to the agent and retries.
             other effort more than 0; the runner's own effort and minutes, if
             they set them, are kept exactly
   selector  the pick must name a trail_id from today's candidates, and that
-            trail's own estimated time (recomputed here, not taken from the
-            model) must fit the free window
+            trail's own estimated time (recomputed here at the plan's pace, a
+            run's or a hike's, not taken from the model) must fit the free window
   brief     every number and time in the brief must come from the plan: the
             facts the Flow gave the crew, the earlier agents' answers, the
             picked trails, or a start time plus a run time. If the writer
@@ -16,6 +16,7 @@ error back to the agent and retries.
 Usage:
     guard = make_pick_guardrail(state.trails, window_minutes=90)
     ok, result = guard(task_output)
+    guard = make_pick_guardrail(state.trails, window_minutes=180, activity="hike")
     guard = make_target_guardrail(window_minutes=90)
     guard, check = make_brief_guardrail(allowed=lambda: (numbers, times), max_retries=2)
 """
@@ -30,7 +31,7 @@ from typing import Any, Callable
 from pydantic import ValidationError
 
 from .. import scoring
-from ..models import SessionTarget, Trail, TrailPick
+from ..models import HikeTarget, SessionTarget, Trail, TrailPick
 
 
 def _parse(output: Any, model=TrailPick):
@@ -44,33 +45,40 @@ def _parse(output: Any, model=TrailPick):
     return model.model_validate(json.loads(match.group(0) if match else text))
 
 
+def _article(word: str) -> str:
+    return f"{'an' if word[:1].lower() in 'aeiou' else 'a'} {word}"
+
+
 def make_target_guardrail(window_minutes: int, effort: str | None = None,
-                          minutes: int | None = None) -> Callable[[Any], tuple[bool, Any]]:
+                          minutes: int | None = None, activity: str = "run") -> Callable[[Any], tuple[bool, Any]]:
     """The coach's target must fit the free window, agree with the effort, and keep
-    the effort and minutes the runner asked for, if they asked."""
+    the effort and minutes the runner (or hiker) asked for, if they asked."""
+    who, what = ("hiker", "hike") if activity == "hike" else ("runner", "run")
+    model = HikeTarget if activity == "hike" else SessionTarget
 
     def guard(output):  # no annotations: CrewAI validates them
         try:
-            target = _parse(output, SessionTarget)
+            target = _parse(output, model)
         except (ValidationError, ValueError, json.JSONDecodeError) as exc:
-            return False, f"Answer must be SessionTarget JSON: {exc}"
+            return False, f"Answer must be {model.__name__} JSON: {exc}"
         if effort and target.effort != effort:
-            return False, f"The runner asked for a {effort} run: set effort to {effort!r}."
+            return False, f"The {who} asked for {_article(effort)} {what}: set effort to {effort!r}."
         if minutes and target.target_minutes != minutes:
-            return False, f"The runner asked for {minutes} minutes: set target_minutes to {minutes}."
+            return False, f"The {who} asked for {minutes} minutes: set target_minutes to {minutes}."
         if target.target_minutes > window_minutes:
             return False, (f"target_minutes {target.target_minutes} is more than the {window_minutes}-minute "
                            f"free window. Choose {window_minutes} or less.")
         if target.effort == "rest" and target.target_minutes != 0:
             return False, "A rest day has target_minutes 0."
         if target.effort != "rest" and target.target_minutes <= 0:
-            return False, f"An {target.effort} run needs target_minutes above 0."
+            return False, f"{_article(target.effort).capitalize()} {what} needs target_minutes above 0."
         return True, target
 
     return guard
 
 
-def make_pick_guardrail(trails: list[Trail], window_minutes: int) -> Callable[[Any], tuple[bool, Any]]:
+def make_pick_guardrail(trails: list[Trail], window_minutes: int,
+                        activity: str = "run") -> Callable[[Any], tuple[bool, Any]]:
     by_id = {t.trail_id: t for t in trails}
 
     def guard(output):  # no annotations: CrewAI validates them, and this module uses postponed ones
@@ -82,7 +90,7 @@ def make_pick_guardrail(trails: list[Trail], window_minutes: int) -> Callable[[A
         trail = by_id.get(pick.trail_id)
         if trail is None:
             return False, f"trail_id {pick.trail_id!r} is not a candidate. Pick a trail_id returned by the Score trails tool."
-        est = scoring.estimate_minutes(trail)
+        est = scoring.estimate_minutes(trail, activity)
         if est > window_minutes:
             return False, f"{trail.name} takes about {est} min, more than the {window_minutes}-min window."
         alternatives = [a for a in pick.alternatives if a in by_id and a != pick.trail_id][:2]

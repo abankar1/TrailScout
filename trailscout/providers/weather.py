@@ -6,7 +6,7 @@ are reduced to a WeatherSummary; the old Sunny/Shaded/Cloudy condition comes
 from average cloud cover so the rules path keeps working.
 
 Usage:
-    from trail_scout.providers.weather import open_meteo_summary
+    from trailscout.providers.weather import open_meteo_summary
     open_meteo_summary(location, date(2026, 12, 5), window)
 """
 

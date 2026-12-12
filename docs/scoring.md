@@ -1,8 +1,8 @@
 ---
 type: Algorithm
 title: Scoring
-description: How Trail-Scout estimates run times and ranks trails, shared by the crew's tool and the free rules path, and how the rules path picks its target.
-resource: trail_scout/scoring.py
+description: How TrailScout estimates run times and ranks trails, shared by the crew's tool and the free rules path, and how the rules path picks its target.
+resource: trailscout/scoring.py
 tags: [scoring, rules, algorithm]
 status: active
 timestamp: "2026-12-05T00:00:00Z"
@@ -10,7 +10,7 @@ timestamp: "2026-12-05T00:00:00Z"
 
 # Scoring
 
-One function, `score_trails` in `trail_scout/scoring.py`, ranks trails for both paths: the crew's Score trails tool calls it with the agents' choices, and the rules path calls it with fixed ones.
+One function, `score_trails` in `trailscout/scoring.py`, ranks trails for both paths: the crew's Score trails tool calls it with the agents' choices, and the rules path calls it with fixed ones.
 
 ## Run time
 

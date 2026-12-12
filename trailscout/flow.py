@@ -5,13 +5,18 @@
   crew    -> TrailScoutCrew on a replay cassette, local Qwen or the hosted models; any error falls back to the rules
   rules   -> the same scoring with a fixed target
 
+A plan is for a run (the default) or a hike (RunRequest.activity). A hike uses
+walking pace for every time on a trail, hike-length targets, and the crew's hike
+prompts; replay cassettes are recorded run plans, so a hike can't replay.
+
 Every live source has a demo fallback, and each fallback is written to
 state.notes so the report says what happened.
 
 Usage:
-    from trail_scout.flow import run_plan
+    from trailscout.flow import run_plan
     state = run_plan(day=date(2026, 12, 5), near="Boulder, CO", backend="rules")
     state = run_plan(day=date(2026, 12, 7), backend="replay")   # recorded crew, demo data
+    state = run_plan(day=date(2026, 12, 5), offline=True, asked=RunRequest(activity="hike"))
     state.pick, state.trace
 """
 
@@ -24,7 +29,8 @@ from datetime import date
 from crewai.flow.flow import Flow, listen, router, start
 
 from . import recommend, runlog, scoring, tools
-from .models import ConditionsReport, RunRequest, ScoutState, SessionTarget, TrailPick, Window
+from .models import (SHOW_ACTIVITY, ConditionsReport, RunRecord, RunRequest, ScoutState, SessionTarget, TrailPick,
+                     Window)
 
 
 def configured_location() -> str | None:
@@ -37,11 +43,15 @@ class TrailScoutFlow(Flow[ScoutState]):
     def gather(self):
         s = self.state
         day = date.fromisoformat(s.day)
-        s.window = custom_window(tools.get_available_time(day), s.asked)
+        demo = self._demo_scenario()
+        if demo:                       # replays are recorded on the demo calendar
+            s.window = custom_window(tools.get_available_time(day), s.asked)
+        else:
+            s.window = plan_window(day, s.asked, public=s.public, busy=s.busy)
 
         loc = None
-        place = s.near or configured_location()
-        if self._demo_scenario():
+        place = s.near or (None if s.public else configured_location())
+        if demo:
             s.offline = True
             s.notes.append("replay cassettes cover demo scenarios: demo weather, demo trails and the synthetic run history")
         elif s.offline:
@@ -72,7 +82,7 @@ class TrailScoutFlow(Flow[ScoutState]):
         if loc:
             from .providers.trails import trails_near
             try:
-                trails, s.trails_source, used_km = trails_near(loc, s.radius_km)
+                trails, s.trails_source, used_km = trails_near(loc, s.radius_km, prefs=not s.public)
                 if trails and used_km > s.radius_km:
                     s.notes.append(f"no trails mapped within {s.radius_km:g} km, so the search widened to {used_km:g} km")
                 elif not trails:
@@ -83,32 +93,44 @@ class TrailScoutFlow(Flow[ScoutState]):
                                f"({type(exc).__name__}); try again in a few minutes")
         else:
             from .providers.trails import apply_prefs
-            trails, s.trails_source = apply_prefs(tools.get_demo_trails()), "demo trails (data/trails.csv)"
-        s.trails = [t for t in trails if scoring.estimate_minutes(t) <= s.window.minutes]
+            trails = tools.get_demo_trails() if s.public else apply_prefs(tools.get_demo_trails())
+            s.trails_source = "demo trails (data/trails.csv)"
+        activity = s.activity
+        s.trails = [t for t in trails if scoring.estimate_minutes(t, activity) <= s.window.minutes]
 
-        runs = [] if self._demo_scenario() else runlog.read_runs()
+        if demo:
+            runs, source = [], ""
+        elif s.public:                 # what this visitor logged in their own browser, if anything
+            runs, source = s.visitor_runs, f"{logged_kinds(s.visitor_runs)} logged in this browser"
+        else:
+            runs, source = runlog.read_runs(), "run log"
         if runs:
-            s.load = runlog.training_load(day, runs, source="run log")
+            s.load = runlog.training_load(day, runs, source=source)
+        elif s.public and not demo:    # a stranger gets no made-up history
+            nothing = "nothing logged" if activity == "hike" else "no runs logged"
+            s.load = runlog.training_load(day, [], source=f"{nothing} in this browser yet")
         else:
             history = runlog.demo_history(day, tools.get_demo_trails() if not loc else trails)
             s.load = runlog.training_load(day, history, source="synthetic demo history (run log is empty)")
 
-        if s.asked.km and s.trails:
-            lo, hi = scoring.km_range(s.asked.km)
-            fitting = len(s.trails)
-            s.trails = [t for t in s.trails if lo <= t.length_km <= hi]
+        filters = scoring.trail_filters(s.asked)
+        if filters and s.trails:
+            fitting = s.trails
+            s.trails = [t for t in fitting if all(keep(t) for _, keep in filters)]
             if not s.trails:
-                s.no_trails = (f"none of the {fitting} trails that fit the window is about {s.asked.km:g} km "
-                               f"({lo:g} to {hi:g} km)")
+                s.no_trails = (f"none of the {len(fitting)} trails that fit the window is "
+                               + scoring.join_and([label for label, _ in filters]))
+                if s.asked.shape and not any(t.shape for t in fitting):
+                    s.no_trails += " (these trails don't record whether they loop)"
         if s.asked.is_set():
             s.notes.append(f"you asked for {s.asked.describe()}")
 
-        target = scoring.with_request(scoring.default_target(s.load, s.window.minutes, day),
-                                      s.asked.effort, s.asked.minutes, s.window.minutes)
+        target = scoring.with_request(scoring.default_target(s.load, s.window.minutes, day, activity),
+                                      s.asked.effort, s.asked.minutes, s.window.minutes, activity)
         s.shortlist = scoring.score_trails(s.trails, target_minutes=target.target_minutes,
                                            max_minutes=s.window.minutes,
                                            preference=scoring.preference_for(s.weather),
-                                           effort=target.effort, load=s.load, top=12)
+                                           effort=target.effort, load=s.load, top=12, activity=activity)
 
     @router(gather)
     def route(self):
@@ -162,21 +184,28 @@ class TrailScoutFlow(Flow[ScoutState]):
         s = self.state
         tape, judgment, writer = self._llm_factories()
         day = date.fromisoformat(s.day)
+        hike = s.activity == "hike"
         window = s.window.model_dump(exclude={"events"}) | {"events": [
             f"{e['start']}-{e['end']} {e['title']}" for e in s.window.events]}
+        # A run plan's inputs are exactly what the replay cassettes were recorded with; a hike
+        # plan's coach also sees every activity tag and the usual hike lengths.
         inputs = {
             "day": s.day, "weekday": day.strftime("%A"), "location": s.location_label,
             "window": json.dumps(window), "window_start": s.window.start, "window_end": s.window.end,
             "window_minutes": s.window.minutes,
-            "load": s.load.model_dump_json(exclude={"source"}), "load_source": s.load.source,
+            "load": s.load.model_dump_json(exclude={"source"}, context=SHOW_ACTIVITY if hike else None),
+            "load_source": s.load.source,
             "weather": s.weather.model_dump_json(exclude={"source"}, exclude_none=True),
             "weather_source": s.weather.source,
             "trails_source": s.trails_source, "candidate_count": len(s.trails),
         }
         inputs["requests"] = requests_text(s.asked)
+        if hike:
+            inputs["hike_minutes"] = ", ".join(f"{effort} about {minutes}"
+                                               for effort, minutes in scoring.HIKE_EFFORT_MINUTES.items())
         crew = TrailScoutCrew(trails=s.trails, load=s.load, window_minutes=s.window.minutes,
                               verbose=s.verbose, judgment=judgment, writer=writer, facts=inputs,
-                              effort=s.asked.effort, minutes=s.asked.minutes)
+                              effort=s.asked.effort, minutes=s.asked.minutes, activity=s.activity)
         result = crew.crew().kickoff(inputs=inputs)
         outputs = {o.name: o for o in result.tasks_output}
 
@@ -221,17 +250,47 @@ def custom_window(w: Window, asked: RunRequest) -> Window:
                   constraint=f"set by you (the calendar allowed {w.start}-{w.end})", events=w.events)
 
 
+def plan_window(day: date, asked: RunRequest, public: bool = False, busy: list[dict] | None = None) -> Window:
+    """The run window: from the runner's imported calendar (busy), else on the public site
+    the times they set, else the demo calendar. Their own start or end always wins."""
+    if busy is not None:
+        return custom_window(tools.window_from_busy(day, busy, start=asked.start), asked)
+    if public:
+        return visitor_window(asked)
+    return custom_window(tools.get_available_time(day), asked)
+
+
+def visitor_window(asked: RunRequest) -> Window:
+    """The public site's window: there is no calendar, so the visitor's start and end are it."""
+    if not (asked.start and asked.end):
+        raise ValueError("the public site needs a start and an end time")
+    return Window(start=asked.start, end=asked.end, minutes=max(0, _clock(asked.end) - _clock(asked.start)),
+                  constraint="set by you", events=[])
+
+
+def article(word: str) -> str:
+    """'an easy', 'a moderate', 'a long'."""
+    return f"{'an' if word[:1].lower() in 'aeiou' else 'a'} {word}"
+
+
+def logged_kinds(runs: list[RunRecord]) -> str:
+    """'runs', 'hikes' or 'runs and hikes': what a visitor's log holds (a log of runs reads as before)."""
+    kinds = {r.activity for r in runs}
+    return "runs and hikes" if kinds == {"run", "hike"} else "hikes" if kinds == {"hike"} else "runs"
+
+
 def requests_text(asked: RunRequest) -> str:
-    """What the coach is told about the runner's own choices. Empty when there are none,
-    so the coach's prompt (and the replay cassettes recorded with it) stays unchanged."""
+    """What the coach is told about the runner's (or hiker's) own choices. Empty when there
+    are none, so the coach's prompt (and the replay cassettes recorded with it) stays unchanged."""
+    who, what = ("hiker", "hike") if asked.activity == "hike" else ("runner", "run")
     parts = []
     if asked.effort and asked.minutes:
-        parts.append(f"The runner asked for a {asked.effort} run of {asked.minutes} minutes. "
+        parts.append(f"The {who} asked for {article(asked.effort)} {what} of {asked.minutes} minutes. "
                      "Use exactly that effort and target")
     elif asked.effort:
-        parts.append(f"The runner asked for a {asked.effort} run. Use that effort and choose the target minutes")
+        parts.append(f"The {who} asked for {article(asked.effort)} {what}. Use that effort and choose the target minutes")
     elif asked.minutes:
-        parts.append(f"The runner asked for {asked.minutes} minutes. Use that target and choose the effort "
+        parts.append(f"The {who} asked for {asked.minutes} minutes. Use that target and choose the effort "
                      "(not rest)")
     if asked.km:
         lo, hi = scoring.km_range(asked.km)
@@ -242,15 +301,22 @@ def requests_text(asked: RunRequest) -> str:
 
 
 def check_backend(backend: str, day: date | None, near: str | None,
-                  asked: RunRequest | None = None) -> tuple[date, str | None]:
-    """The day to plan, or an error message when the backend can't run as asked."""
+                  asked: RunRequest | None = None, public: bool = False,
+                  busy: list[dict] | None = None) -> tuple[date, str | None]:
+    """The day to plan, or an error message when the backend can't run as asked.
+    public: the public site, where the visitor's start and end are the window unless they
+    imported a calendar. busy: that day's busy times from their imported calendar."""
     from . import cassettes
     from .crew import llms
 
     asked = asked or RunRequest()
-    if backend == "replay" and asked.is_set():
+    hike = asked.activity == "hike"
+    if backend == "replay" and hike:
+        return day or date.today(), ("Replay cassettes are recorded run plans, so they can't plan a hike. "
+                                     "Use --llm qwen, hosted or rules.")
+    if backend == "replay" and (asked.is_set() or busy is not None):
         return day or date.today(), ("Replay cassettes are recorded runs on fixed demo inputs, so they can't take "
-                                     "your own effort, minutes, trail length or times. Use --llm qwen, hosted or rules.")
+                                     "your own choices, times or calendar. Use --llm qwen, hosted or rules.")
     if backend == "replay":
         days = [s.day for s in cassettes.list_scenarios()]
         if not days:
@@ -269,11 +335,18 @@ def check_backend(backend: str, day: date | None, near: str | None,
         if not ok:
             return day or date.today(), f"Local Qwen is unavailable: {why}."
     if backend == "hosted" and not llms.has_api_key():
-        return day or date.today(), "The hosted models need ANTHROPIC_API_KEY (in .env or the environment)."
+        return day or date.today(), "The hosted models need ANTHROPIC_API_KEY (in config.json or the environment)."
     day = day or date.today()
-    w = custom_window(tools.get_available_time(day), asked)
+    verb = "hike" if hike else "run"
+    if public and busy is None and not (asked.start and asked.end):
+        return day, f"Say when you can {verb}: a start time and a back-by time (or import your calendar)."
+    w = plan_window(day, asked, public=public, busy=busy)
+    if busy is not None and not (asked.start and asked.end) and w.minutes < 10:
+        return day, (f"Your calendar leaves {w.minutes} min to {verb} that morning ({w.constraint}). "
+                     "Pick another day, or set your own times.")
     if (asked.start or asked.end) and w.minutes < 10:
-        return day, f"The run window {w.start}-{w.end} is too short: the end must be at least 10 minutes after the start."
+        return day, (f"The {verb} window {w.start}-{w.end} is too short: the end must be at least 10 minutes "
+                     "after the start.")
     if asked.minutes and asked.minutes > w.minutes:
         return day, (f"{asked.minutes} min doesn't fit the {w.minutes}-minute window ({w.start}-{w.end}). "
                      "Ask for fewer minutes, or set your own start and end.")
@@ -282,12 +355,23 @@ def check_backend(backend: str, day: date | None, near: str | None,
 
 def run_plan(*, day: date, near: str | None = None, radius_km: float = 6.0, offline: bool = False,
              backend: str | None = None, use_llm: bool = False, record: bool = False,
-             verbose: bool = True, asked: RunRequest | None = None) -> ScoutState:
+             verbose: bool = True, asked: RunRequest | None = None, public: bool = False,
+             runs: list[RunRecord] | None = None, busy: list[dict] | None = None) -> ScoutState:
     """Plan one morning. backend: replay | qwen | hosted | rules (use_llm=True means hosted).
-    asked: the runner's own effort, minutes, trail length or run window; the rest is decided as usual."""
+    asked: the runner's own effort, minutes, run window and kind of trail, and whether it's a hike;
+    the rest is decided as usual.
+    public: plan for a visitor to the public site, from their window and their `runs` only (never the
+    saved location, the server's run log or trail preferences).
+    busy: the plan day's busy times from a calendar the runner imported, used instead of the demo one."""
     backend = backend or ("hosted" if use_llm else "rules")
+    asked = asked or RunRequest()
+    if asked.activity == "hike" and (backend == "replay" or record):
+        # A hike crew asks for "Hiking Coach" calls no cassette has, and recording one would
+        # replace that day's run cassette.
+        raise ValueError("Cassettes hold recorded run plans, so a hike can't be replayed or recorded.")
     flow = TrailScoutFlow(suppress_flow_events=not verbose)
     flow.kickoff(inputs={"day": day.isoformat(), "near": near, "radius_km": radius_km,
                          "offline": offline, "backend": backend, "record": record, "verbose": verbose,
-                         "asked": (asked or RunRequest()).model_dump()})
+                         "asked": asked.model_dump(), "public": public,
+                         "visitor_runs": [r.model_dump() for r in (runs or [])], "busy": busy})
     return flow.state

@@ -1,8 +1,8 @@
 ---
 type: Design
 title: Model Backends and Replay Cassettes
-description: The four ways Trail-Scout can plan (replay cassette, local Qwen through Ollama, hosted models, rules), how cassettes record and replay the crew's model calls, and how to re-record them.
-resource: trail_scout/cassettes.py
+description: The four ways TrailScout can plan (replay cassette, local Qwen through Ollama, hosted models, rules), how cassettes record and replay the crew's model calls, and how to re-record them.
+resource: trailscout/cassettes.py
 tags: [models, ollama, qwen, replay, cassettes, crewai]
 status: active
 timestamp: "2026-12-06T00:00:00Z"
@@ -23,7 +23,7 @@ The crew's agents don't care which model answers them. `--llm` (or the planner p
 
 ## Local Qwen through Ollama
 
-CrewAI 1.15 has a native Ollama provider that talks to Ollama's OpenAI-compatible endpoint, so `trail_scout/crew/llms.py` builds `LLM(model="ollama/qwen3.8:27b", base_url=".../v1")`. Qwen 3.8 supports native tool calls, so the trail selector calls Score trails the same way the hosted models do. All four agents use the same local model.
+CrewAI 1.15 has a native Ollama provider that talks to Ollama's OpenAI-compatible endpoint, so `trailscout/crew/llms.py` builds `LLM(model="ollama/qwen3.8:27b", base_url=".../v1")`. Qwen 3.8 supports native tool calls, so the trail selector calls Score trails the same way the hosted models do. All four agents use the same local model.
 
 - **Setup.** Install Ollama and `ollama pull qwen3.8:27b` (17 GB, Q4_K_M). It runs fully on the GPU of a 48 GB Apple Silicon Mac. You don't need to start Ollama yourself: see the next section.
 - **Context window.** CrewAI's model catalog doesn't know local models and assumes 8,192 tokens, which makes it summarize too early. `llms.py` passes the 32,768 tokens Ollama serves; change it with `TRAIL_SCOUT_QWEN_CONTEXT`.
@@ -32,19 +32,19 @@ CrewAI 1.15 has a native Ollama provider that talks to Ollama's OpenAI-compatibl
 
 ### Ollama runs only when needed
 
-Trail-Scout starts Ollama only when a plan or a recording actually calls the local model, and stops it afterwards (`ensure_ollama` and `stop_started_ollama` in `trail_scout/crew/llms.py`):
+TrailScout starts Ollama only when a plan or a recording actually calls the local model, and stops it afterwards (`ensure_ollama` and `stop_started_ollama` in `trailscout/crew/llms.py`):
 
 - **Checking.** Qwen counts as available when Ollama answers, or when the `ollama` binary is installed and the model's manifest is on disk (under `~/.ollama/models`, or `OLLAMA_MODELS`). Checking starts nothing.
-- **Starting.** When the crew is about to run on Qwen and nothing answers at `OLLAMA_HOST`, Trail-Scout runs `ollama serve` and waits until it answers. Its output goes to `data/cache/ollama.log`. Replay, rules and hosted plans never start it, and neither does a Qwen plan whose window fits no trail.
-- **Stopping.** A server Trail-Scout started stops when the process that started it exits: after a CLI plan, after the recording script, or when the web UI shuts down. Ctrl+C, SIGTERM and SIGHUP all stop it too. The model unloads with it.
-- **Your own server is left alone.** If Ollama was already running (`ollama serve` or the Ollama app), Trail-Scout uses it and never stops it.
+- **Starting.** When the crew is about to run on Qwen and nothing answers at `OLLAMA_HOST`, TrailScout runs `ollama serve` and waits until it answers. Its output goes to `data/cache/ollama.log`. Replay, rules and hosted plans never start it, and neither does a Qwen plan whose window fits no trail.
+- **Stopping.** A server TrailScout started stops when the process that started it exits: after a CLI plan, after the recording script, or when the web UI shuts down. Ctrl+C, SIGTERM and SIGHUP all stop it too. The model unloads with it.
+- **Your own server is left alone.** If Ollama was already running (`ollama serve` or the Ollama app), TrailScout uses it and never stops it.
 - **Remote hosts.** When `OLLAMA_HOST` points at another machine, that server must already be running.
 
 ## Replay cassettes
 
 A cassette is one recorded crew run on a fixed demo scenario: the demo calendar, demo weather and demo trails for that date, plus the synthetic run history. Replaying it runs the real Flow, crew, Score trails tool and guardrail; only the model answers come from the file. That makes the whole multi-agent path free, fast and repeatable, which is why it's the default.
 
-**How it works** (`trail_scout/cassettes.py`). `CassetteLLM` is a CrewAI `BaseLLM`:
+**How it works** (`trailscout/cassettes.py`). `CassetteLLM` is a CrewAI `BaseLLM`:
 
 - **Recording.** It wraps a live model, passes every call through, and stores the answer under the agent's role. Text, structured answers (pydantic models) and native tool calls are all stored as JSON.
 - **Replaying.** It returns each agent's recorded answers in order. It reports the same tool-calling ability the recording used, so CrewAI takes the same path.
@@ -77,6 +77,6 @@ The demo data is fictional, so the cassettes are committed. The tests replay eve
 - [The Crew](crew.md)
 - [Architecture](architecture.md)
 - [Web UI and Decision Tree](web-ui.md)
-- [Running and Operating Trail-Scout](operations.md)
+- [Running and Operating TrailScout](operations.md)
 - [Privacy](privacy.md)
 - [Documentation Index](index.md)

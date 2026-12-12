@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run Trail-Scout. With no arguments it asks what to do, then runs it.
+# Run TrailScout. With no arguments it asks what to do, then runs it.
 # With arguments it skips the questions and passes them straight to main.py.
 # Either way it creates .venv and installs the requirements on first use.
 #
@@ -121,10 +121,10 @@ TIME_RE='^([01][0-9]|2[0-3]):[0-5][0-9]$'
 
 ask_own_choices() { # by default the coach picks effort and minutes, and the calendar the time
   local effort minutes km start end
-  if ask_yes "Let Trail-Scout choose the effort and duration, and your calendar the time?" y; then
+  if ask_yes "Let TrailScout choose the effort and duration, and your calendar the time?" y; then
     return
   fi
-  echo "Leave any answer blank to let Trail-Scout (or your calendar) decide it." >&2
+  echo "Leave any answer blank to let TrailScout (or your calendar) decide it." >&2
   effort="$(ask_choice "How hard should it be?" 1 "The coach decides" easy moderate long)"
   if [ "$effort" != "The coach decides" ]; then args+=(--effort "$effort"); fi
   minutes="$(ask_matching "How many minutes?" "" '^$|^[1-9][0-9]*$' "Enter whole minutes, like 45, or leave it blank.")"
@@ -168,7 +168,7 @@ ask_api_key() { # succeeds when an API key for the hosted models is available fo
   fi
 }
 
-# Trail-Scout starts `ollama serve` itself when a Qwen run needs it and stops it afterwards,
+# TrailScout starts `ollama serve` itself when a Qwen run needs it and stops it afterwards,
 # so all that's needed here is Ollama installed (or a server already running).
 check_ollama() {
   local host="${OLLAMA_HOST:-http://localhost:11434}"
@@ -276,7 +276,7 @@ if [ ! -x .venv/bin/python ] || ! supported .venv/bin/python; then
     fi
   done
   if [ -z "$python" ]; then
-    echo "Trail-Scout needs Python 3.10 to 3.13 (CrewAI does not support newer versions yet)." >&2
+    echo "TrailScout needs Python 3.10 to 3.13 (CrewAI does not support newer versions yet)." >&2
     exit 1
   fi
   echo "Creating .venv with $("$python" --version)..." >&2
@@ -285,7 +285,7 @@ if [ ! -x .venv/bin/python ] || ! supported .venv/bin/python; then
 fi
 
 # Reinstall whenever a requirements file is newer than the last install.
-stamp=.venv/.trail-scout-installed
+stamp=.venv/.trailscout-installed
 if [ ! -f "$stamp" ] || [ requirements.txt -nt "$stamp" ] || [ requirements-dev.txt -nt "$stamp" ]; then
   echo "Installing requirements (the first time takes a minute or two)..." >&2
   .venv/bin/python -m pip install --quiet --upgrade pip

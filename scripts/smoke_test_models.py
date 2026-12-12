@@ -35,7 +35,7 @@ from crewai import Agent, Crew, Process, Task  # noqa: E402
 from crewai.tools import tool  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from trail_scout.crew.llms import judgment_llm, model_names, writer_llm  # noqa: E402
+from trailscout.crew.llms import judgment_llm, model_names, writer_llm  # noqa: E402
 
 
 class Sum(BaseModel):

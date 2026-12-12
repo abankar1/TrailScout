@@ -1,14 +1,14 @@
 ---
 type: Project
-title: Trail-Scout
+title: TrailScout
 description: Morning trail-run planner. A CrewAI crew of four agents picks a nearby trail from real weather and OpenStreetMap trails, then shows its decision tree. Runs on local Qwen through Ollama, hosted models, replay cassettes or plain rules, from a CLI or a web UI.
-resource: https://github.com/abankar1/Trail-Scout
+resource: https://github.com/abankar1/TrailScout
 tags: [crewai, multi-agent, ai-agents, llm, ollama, qwen, trail-running, open-meteo, openstreetmap, fastapi, python]
 status: active
 timestamp: "2026-12-06T00:00:00Z"
 ---
 
-# Trail-Scout 🏃🌲
+# TrailScout 🏃🌲
 
 Morning trail-run planner. A CrewAI crew of four agents picks a nearby trail from real weather and OpenStreetMap trails, then shows the decision tree that led to it.
 
@@ -24,8 +24,8 @@ The [documentation index](docs/index.md) maps the rest of the docs.
 CrewAI needs Python 3.10 to 3.13.
 
 ```bash
-git clone https://github.com/abankar1/Trail-Scout.git
-cd Trail-Scout
+git clone https://github.com/abankar1/TrailScout.git
+cd TrailScout
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 
@@ -95,7 +95,7 @@ MIT
 - [Web UI and Decision Tree](docs/web-ui.md)
 - [Data Sources](docs/data-sources.md)
 - [Scoring](docs/scoring.md)
-- [Running and Operating Trail-Scout](docs/operations.md)
+- [Running and Operating TrailScout](docs/operations.md)
 - [Privacy](docs/privacy.md)
 - [Roadmap](docs/roadmap.md)
 - [Project Log](docs/log.md)
