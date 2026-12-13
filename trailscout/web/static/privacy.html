@@ -44,8 +44,9 @@
       that morning's busy times, any effort, minutes or length you chose, the forecast, your recent runs and
       hikes as totals plus the last five without notes, and the candidate trails) go to the API of the hosted
       AI model the agents run on, which answers with the decisions.</li>
-    <li>The site runs on Fly.io, whose network sees your IP address as it passes on each request.
-      Cloudflare answers the DNS lookups for trailscout.fyi.</li>
+    <li>The site runs on a server rented from Oracle Cloud, whose network sees your IP address as it
+      passes on each request. The web server in front of the app keeps no access log. Let's Encrypt
+      issues the site's HTTPS certificate, and Cloudflare answers the DNS lookups for trailscout.fyi.</li>
   </ul>
 
   <h2>Questions</h2>

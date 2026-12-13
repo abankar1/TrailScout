@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import date
 
 from . import scoring
-from .models import ScoutState, TrailPick
+from .models import OPEN_DAY, ScoutState, TrailPick, any_time
 
 RULE = "=" * 60
 THIN = "-" * 60
@@ -105,12 +105,17 @@ def format_report(s: ScoutState, verbose: bool = True, plain: bool = False) -> s
         lines.append("How this suggestion was made:")
         if s.busy is not None:
             lines.append(f"Step 1/5  Your calendar: {len(w.events)} busy time(s) before 12:00.")
+        elif any_time(w):
+            lines.append("Step 1/5  Calendar: none imported and no times set, so any time that day.")
         elif s.public and s.backend != "replay":
             lines.append("Step 1/5  Calendar: none imported, so the window is the one you set.")
         else:
             lines.append(f"Step 1/5  Calendar: {len(w.events)} morning event(s) before 12:00.")
         lines += [f"          - {e['start']}-{e['end']}  {e['title']}" for e in w.events]
-        lines.append(f"Step 2/5  Free window {w.start}-{w.end} = {w.minutes} min ({w.constraint}).")
+        if any_time(w):
+            lines.append(f"Step 2/5  No time limit: any trail length fits; the forecast covers {OPEN_DAY[0]}-{OPEN_DAY[1]}.")
+        else:
+            lines.append(f"Step 2/5  Free window {w.start}-{w.end} = {w.minutes} min ({w.constraint}).")
         lines.append(f"Step 3/5  Weather: {_fmt_weather(s)}.")
         if load.empty and not load.hiked:
             nothing = "no runs or hikes logged" if hike else "no runs logged"
@@ -121,7 +126,8 @@ def format_report(s: ScoutState, verbose: bool = True, plain: bool = False) -> s
             lines.append(f"Step 5/5  Trails: none, because {s.no_trails}.")
         else:
             pace = " at walking pace" if hike else ""
-            lines.append(f"Step 5/5  Trails: {len(s.trails)} fit the window{pace}, from {s.trails_source}. "
+            fit = "nearby" if any_time(w) else f"fit the window{pace}"
+            lines.append(f"Step 5/5  Trails: {len(s.trails)} {fit}, from {s.trails_source}. "
                          f"Starting shortlist (default target):")
         for r in s.shortlist[:6]:
             parts = ", ".join(f"{k} {v:.2f}" for k, v in r["parts"].items())
@@ -141,7 +147,8 @@ def format_report(s: ScoutState, verbose: bool = True, plain: bool = False) -> s
 
     from_home = "a walk from home" if hike else "a run from home"
     if s.no_trails:
-        hint = ("Try fewer trail choices, a longer window, or a bigger --radius-km (up to 50)."
+        longer = "" if any_time(s.window) else " a longer window,"
+        hint = (f"Try fewer trail choices,{longer} or a bigger --radius-km (up to 50)."
                 if scoring.trail_filters(s.asked)
                 else f"Try a bigger --radius-km (up to 50), a nearby town, or {from_home}.")
         lines.append(f"No trail to suggest: {s.no_trails}. {hint}")
@@ -156,8 +163,9 @@ def format_report(s: ScoutState, verbose: bool = True, plain: bool = False) -> s
         lines += ["", s.brief]
     else:
         what = "A hike at" if hike else "Effort:"
-        lines.append(f"Fits your {s.window.minutes}-minute window ({s.window.start}-{s.window.end}). "
-                     f"{what} {s.target.effort}{' effort' if hike else ''}, aiming for about "
+        fits = ("Any time that day." if any_time(s.window)
+                else f"Fits your {s.window.minutes}-minute window ({s.window.start}-{s.window.end}).")
+        lines.append(f"{fits} {what} {s.target.effort}{' effort' if hike else ''}, aiming for about "
                      f"{s.target.target_minutes} min{' at walking pace' if hike else ''}.")
     if s.pick.alternatives:
         lines += ["", "Alternatives:"] + [f"  - {_trail_line(s, a)}" for a in s.pick.alternatives]

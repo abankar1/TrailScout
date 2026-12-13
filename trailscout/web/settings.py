@@ -28,8 +28,6 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-DEFAULT_WINDOW = ("06:30", "08:00")   # what the public page suggests for "When can you run?"
-DEFAULT_HIKE_WINDOW = ("06:30", "09:30")   # and for "When can you hike?": hikes take longer
 MAX_DAYS_AHEAD = 7                    # the forecast is only useful about a week out
 RUN_HISTORY_DAYS = 60                 # a visitor's browser sends at most this much history
 MAX_VISITOR_RUNS = 200

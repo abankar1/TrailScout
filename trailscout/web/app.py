@@ -57,6 +57,7 @@ from .. import cassettes, runlog, scoring, tools  # noqa: E402
 from ..crew import llms  # noqa: E402
 from ..decision_tree import build_tree  # noqa: E402
 from ..flow import check_backend, configured_location, run_plan  # noqa: E402
+from ..models import any_time  # noqa: E402
 from ..models import RunRecord, RunRequest, ScoutState  # noqa: E402
 from ..decision_tree import ranking  # noqa: E402
 from ..providers import ics, location  # noqa: E402
@@ -315,8 +316,6 @@ def options() -> dict:
         "today": date.today().isoformat(),
         "has_location": not cfg.public and bool(configured_location()),
         "radius_km": float(os.environ.get("TRAIL_SCOUT_RADIUS_KM", 6)),
-        "window": list(settings.DEFAULT_WINDOW) if cfg.public else None,
-        "hike_window": list(settings.DEFAULT_HIKE_WINDOW) if cfg.public else None,
         "max_days_ahead": settings.MAX_DAYS_AHEAD if cfg.public else None,
         "calendar_days": settings.CALENDAR_DAYS,
         "sample_calendar": not cfg.public and SAMPLE_CALENDAR.exists(),
@@ -365,6 +364,7 @@ def _result(s: ScoutState) -> dict:
         "alternatives": [a for a in (_trail(s, i) for i in s.pick.alternatives) if a] if picked else [],
         "more": _more(s) if picked else [],
         "calendar": s.busy is not None and not (s.asked.start and s.asked.end),   # the calendar set the window
+        "any_time": any_time(s.window),             # no calendar or times: the open day
         "brief": s.brief,
         "notes": s.notes,
         "no_trails": s.no_trails,

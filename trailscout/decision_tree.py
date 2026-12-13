@@ -18,7 +18,7 @@ Usage:
 from __future__ import annotations
 
 from . import scoring
-from .models import ScoutState
+from .models import OPEN_DAY, ScoutState, any_time
 from .recommend import load_text
 
 
@@ -60,10 +60,16 @@ def build_tree(s: ScoutState, shown: int = 8) -> dict:
     events = "; ".join(f"{e['start']}-{e['end']} {e['title']}" for e in w.events) or "none"
     a = s.asked
     no_calendar = s.busy is None and s.public and s.backend != "replay"
-    root = _node("Free time this morning?", f"{w.start}-{w.end}, {w.minutes} min",
-                 by="you" if (a.start or a.end) else "your calendar" if s.busy is not None else "calendar",
-                 detail=_sentence(w.constraint) + (" No calendar imported." if no_calendar
-                                                   else f" Morning events: {events}."))
+    open_day = any_time(w)
+    if open_day:
+        root = _node("When?", "any time that day", by="you",
+                     detail=(f"No calendar imported and no times set, so any trail length fits. "
+                             f"The forecast covers {OPEN_DAY[0]} to {OPEN_DAY[1]}."))
+    else:
+        root = _node("Free time this morning?", f"{w.start}-{w.end}, {w.minutes} min",
+                     by="you" if (a.start or a.end) else "your calendar" if s.busy is not None else "calendar",
+                     detail=_sentence(w.constraint) + (" No calendar imported." if no_calendar
+                                                       else f" Morning events: {events}."))
 
     filters = scoring.trail_filters(a)
     if s.no_trails:
@@ -86,9 +92,11 @@ def build_tree(s: ScoutState, shown: int = 8) -> dict:
     if filters:
         kept = (" Kept only trails that are " + scoring.join_and([label for label, _ in filters])
                 + ", as you asked.")
-    fits = _node("Which trails fit the window?", f"{len(s.trails)} trails", by="trail data",
-                 detail=(f"From {s.trails_source}; anything longer than {w.minutes} min"
-                         f"{' at walking pace' if hike else ''} was dropped.{kept}"))
+    fits = _node("Which trails are nearby?" if open_day else "Which trails fit the window?",
+                 f"{len(s.trails)} trails", by="trail data",
+                 detail=(f"From {s.trails_source}; with no time limit, any length fits.{kept}" if open_day
+                         else f"From {s.trails_source}; anything longer than {w.minutes} min"
+                              f"{' at walking pace' if hike else ''} was dropped.{kept}"))
     root["children"].append(fits)
 
     t = s.target

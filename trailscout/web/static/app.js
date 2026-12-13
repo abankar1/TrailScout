@@ -32,6 +32,8 @@ function isoDay(d) {
 function addDays(iso, n) { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return isoDay(d); }
 function niceDay(iso) { return new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short"}); }
 function nextMorning() { const now = new Date(); return now.getHours() >= 10 ? addDays(isoDay(now), 1) : isoDay(now); }
+// A search with no calendar plans for any time of the day: today, or tomorrow once today is nearly over.
+function searchDay() { const now = new Date(); return now.getHours() >= 16 ? addDays(isoDay(now), 1) : isoDay(now); }
 function detail(data) { return typeof data?.detail === "string" ? data.detail : "The request was rejected."; }
 function post(url, body) {
   return fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
@@ -65,7 +67,8 @@ function showFields() {
   // Only the bar's fields swap. The recorded demos are run plans on fixed inputs, so the Run or
   // Hike switch and More options stay where they are, switched off, and nothing else moves.
   $("replay-fields").classList.toggle("hidden", !replay);
-  document.querySelectorAll(".live").forEach((el) => el.classList.toggle("hidden", replay));
+  document.querySelectorAll(".live").forEach((el) =>
+    el.classList.toggle("hidden", replay || (el.classList.contains("when") && !whenShown())));
   document.querySelectorAll(".seg-btn").forEach((b) => { b.disabled = replay; });
   $("more-toggle").disabled = replay;
   $("more").inert = replay;
@@ -75,18 +78,32 @@ function showFields() {
   showActivity();
 }
 
+// The day and times show when a calendar sets the window: always on your own computer (the
+// demo calendar, or one you import), and on the public site once the visitor imports one.
+// Without one, a search is for any time of the day.
+function whenShown() { return !opts.public || Boolean(calendar()); }
+
+// "Back by" stays after "Start after": an end at or before the start moves to 30 minutes after it.
+function laterBy(hhmm, minutes) {
+  const [h, m] = hhmm.split(":").map(Number);
+  const t = Math.min(h * 60 + m + minutes, 23 * 60 + 59);
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+
+function keepEndAfterStart() {
+  const start = $("start").value, end = $("end").value;
+  $("end").min = start;
+  if (start && end && end <= start) $("end").value = laterBy(start, 30);
+}
+
 // ---------- run or hike ----------
 const WORDS = {
   run: {plan: "Plan a run", when: "When can you run?", kind: "What kind of run?",
-    hint: "Length keeps trails within 20%. Blank effort and minutes: the planner decides from your recent runs."},
+    hint: "Length keeps trails within 20%. With effort blank and any length, the planner decides from your recent runs."},
   hike: {plan: "Plan a hike", when: "When can you hike?", kind: "What kind of hike?",
-    hint: "Length keeps trails within 20%. Times are at walking pace. Blank effort and minutes: the planner "
+    hint: "Length keeps trails within 20%. Times are at walking pace. With effort blank and any length, the planner "
       + "decides from your recent hikes and runs."},
 };
-let shownActivity = "run";
-// Whether the visitor typed the times. Only the page's own suggestions move or clear by
-// themselves, even when a typed time happens to match one.
-let ownTimes = false;
 
 // What the form plans: the recorded demo days are run plans, whatever the field says.
 function activity() { return planner() !== "replay" && $("activity").value === "hike" ? "hike" : "run"; }
@@ -101,17 +118,7 @@ function showActivity() {
   $("kind-hint").textContent = words.hint;
 }
 
-// The times the public page suggests: a hike gets a longer window.
-function defaultWindow(kind = $("activity").value) {
-  return kind === "hike" && opts.hike_window ? opts.hike_window : opts.window;
-}
-
 function changeActivity() {
-  const before = defaultWindow(shownActivity), after = defaultWindow();
-  if (!ownTimes && before && after && $("start").value === before[0] && $("end").value === before[1]) {
-    $("start").value = after[0]; $("end").value = after[1];   // only the suggested times, never the visitor's own
-  }
-  shownActivity = $("activity").value;
   showActivity();
   showError("");
 }
@@ -157,19 +164,32 @@ function setupAgentMode() {
     + "you've been running and hiking.";
 }
 
+// "52 min" or "1 h 30 min", for a length saved from before the list of lengths.
+function lengthLabel(minutes) {
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  return h ? `${h} h${m ? ` ${m} min` : ""}` : `${m} min`;
+}
+
 function restoreChoices() {
   const saved = store.get(KEYS.choices, {});
   for (const id of CHOICES) {
-    if (typeof saved[id] !== "string" || !saved[id]) continue;
-    if (id === "near" && saved[id] === SAVED && !opts.has_location) continue;
-    $(id).value = saved[id];
+    const value = saved[id];
+    if (typeof value !== "string" || !value) continue;
+    if (id === "near" && value === SAVED && !opts.has_location) continue;
+    // The older page saved the times it suggested too: keep only those it marked as typed.
+    if ((id === "start" || id === "end") && saved.v !== 2 && saved.own_times !== true) continue;
+    if (id === "minutes" && ![...$(id).options].some((o) => o.value === value)) {
+      if (!(Number.isInteger(Number(value)) && Number(value) > 0)) continue;
+      $(id).add(new Option(lengthLabel(Number(value)), value));
+    }
+    $(id).value = value;
   }
-  ownTimes = saved.own_times === true;
+  keepEndAfterStart();
   if ($("radius").value === "") $("radius").value = "6";
 }
 
 function saveChoices() {
-  store.set(KEYS.choices, {...Object.fromEntries(CHOICES.map((id) => [id, $(id).value])), own_times: ownTimes});
+  store.set(KEYS.choices, {...Object.fromEntries(CHOICES.map((id) => [id, $(id).value])), v: 2});
 }
 
 async function loadOptions() {
@@ -186,8 +206,6 @@ async function loadOptions() {
   restoreChoices();
   if (OPTION_FIELDS.some((id) => $(id).value)) setMore(true);   // show choices kept from last time
   showMoreCount();
-  shownActivity = $("activity").value;
-  if (opts.public && !calendar()) fillDefaultTimes();
   $("calendar-sample").classList.toggle("hidden", !opts.sample_calendar);
   $("live-preview").classList.toggle("hidden", Boolean(opts.public));   // the local tool's link to the public site
   showCalendar();
@@ -197,7 +215,7 @@ async function loadOptions() {
 }
 
 // ---------- "More options": the kind of trail, the radius and the calendar ----------
-const OPTION_FIELDS = ["effort", "minutes", "km", "difficulty", "shape", "surroundings"];
+const OPTION_FIELDS = ["effort", "km", "shape", "surroundings"];   // difficulty and length are in the bar
 
 function setMore(open) {
   $("more-toggle").setAttribute("aria-expanded", String(open));
@@ -207,14 +225,6 @@ function setMore(open) {
 function showMoreCount() {
   const n = OPTION_FIELDS.filter((id) => $(id).value).length + (calendar() ? 1 : 0);
   $("more-toggle").textContent = n ? `More options (${n} set)` : "More options";
-}
-
-function fillDefaultTimes() {
-  const suggested = defaultWindow();
-  if (!suggested) return;
-  if (!$("start").value && !$("end").value) ownTimes = false;
-  if (!$("start").value) $("start").value = suggested[0];
-  if (!$("end").value) $("end").value = suggested[1];
 }
 
 // ---------- calendar import: busy times only ----------
@@ -276,7 +286,7 @@ function showCalendar() {
   showMoreCount();
   $("calendar-clear").classList.toggle("hidden", !cal);
   if (!cal) {
-    status.textContent = opts.public ? "Or import your calendar, and its busy times set the window."
+    status.textContent = opts.public ? "Import your calendar to plan around a busy morning: a day and times appear, and its busy times set the window."
       : "No calendar imported: the demo calendar sets the window unless you set your times.";
     return;
   }
@@ -309,12 +319,8 @@ async function importCalendar(files) {
     }
     for (const day of Object.keys(busy)) busy[day].sort((a, b) => a.start.localeCompare(b.start));
     store.set(KEYS.calendar, {first: today, days: opts.calendar_days, busy, files: names});
-    const suggested = defaultWindow();
-    if (opts.public && !ownTimes && suggested && $("start").value === suggested[0] && $("end").value === suggested[1]) {
-      $("start").value = ""; $("end").value = "";   // let the calendar set the window
-      saveChoices();
-    }
     showCalendar();
+    showFields();   // a calendar brings the day and times
   } catch (err) {
     $("calendar-status").textContent = err.message || "That calendar couldn't be read.";
   } finally {
@@ -336,8 +342,8 @@ async function importSample() {
 function removeCalendar() {
   store.drop(KEYS.calendar);
   store.drop(KEYS.plans);             // kept plans were made from it
-  if (opts.public) { fillDefaultTimes(); saveChoices(); }
   showCalendar();
+  showFields();   // no calendar: no day or times on the public site
 }
 
 // ---------- the browser's run log (public site): runs and hikes ----------
@@ -371,7 +377,8 @@ function liveBody(backend) {
   const body = {backend};
   const kind = activity();
   if (kind === "hike") body.activity = "hike";
-  const day = $("day").value;
+  const when = whenShown();
+  const day = when ? $("day").value : searchDay();
   if (!day) throw new Error("Pick a day first.");
   body.day = day;
   body.radius_km = Number($("radius").value) || 6;
@@ -390,14 +397,11 @@ function liveBody(backend) {
     if (!(Number(km) > 0)) throw new Error("Trail length must be a number of km, like 8.");
     body.km = Number(km);
   }
-  if ($("start").value) body.start = $("start").value;
-  if ($("end").value) body.end = $("end").value;
+  if (when && $("start").value) body.start = $("start").value;
+  if (when && $("end").value) body.end = $("end").value;
   if (body.start && body.end && body.end <= body.start) throw new Error("“Back by” must be after “Start after”.");
   const busy = calendarFor(day);
   if (busy !== null) body.busy = busy;
-  if (opts.public && busy === null && !(body.start && body.end)) {
-    throw new Error(`Say when you can ${kind}: a start time and a back-by time, or import your calendar.`);
-  }
   if (opts.public) {
     body.runs = recentRuns(day);
     if (backend === "hosted" && opts.agent_mode.passphrase) body.passphrase = $("passphrase").value;
@@ -625,7 +629,7 @@ function render(r, note = "", kept = null) {
     const choices = r.asked && ["km", "difficulty", "shape", "surroundings"].some((k) => r.asked[k]);
     $("pick-card").innerHTML = `${head}<p class="pick-name">${choices ? "No trail matches your choices" : "No trails nearby"}</p>
       <p>${esc(upper(r.no_trails))}.</p>
-      <p class="muted">${choices ? "Try fewer choices, a longer window, or trails further away (up to 50 km)."
+      <p class="muted">${choices ? `Try fewer choices,${r.any_time ? "" : " a longer window,"} or trails further away (up to 50 km).`
         : `Try trails further away (up to 50 km), a nearby town, or a ${hike ? "walk" : "run"} from home.`}</p>${notes}`;
   } else if (!r.pick) {
     $("pick-card").innerHTML = `${head}<p class="pick-name">No trail fits</p>
@@ -635,7 +639,7 @@ function render(r, note = "", kept = null) {
     const list = others.map((t) => `<li>${trailName(t)}<div class="chips">${trailChips(t)}</div></li>`).join("");
     $("pick-card").innerHTML = `${head}<p class="pick-name">${trailName(r.pick)}</p>
       <div class="chips">${trailChips(r.pick)}</div>
-      <p>Free ${esc(w.start)}–${esc(w.end)} (${esc(w.minutes)} min)${r.calendar ? ", from your calendar" : ""}.
+      <p>${r.any_time ? "Any time that day." : `Free ${esc(w.start)}–${esc(w.end)} (${esc(w.minutes)} min)${r.calendar ? ", from your calendar" : ""}.`}
         ${effortLine(r.target, hike)}</p>
       ${list ? `<h3>More trails</h3><ol class="suggestions">${list}</ol>` : ""}
       ${notes}`;
@@ -789,7 +793,7 @@ document.querySelectorAll(".seg-btn").forEach((b) => b.addEventListener("click",
 }));
 $("more-toggle").addEventListener("click", () => setMore($("more-toggle").getAttribute("aria-expanded") !== "true"));
 OPTION_FIELDS.forEach((id) => $(id).addEventListener("change", showMoreCount));
-["start", "end"].forEach((id) => $(id).addEventListener("input", () => { ownTimes = true; }));
+["start", "end"].forEach((id) => $(id).addEventListener("change", keepEndAfterStart));
 $("log-activity").addEventListener("change", showLogActivity);
 ["log-trail", "log-minutes", "log-km"].forEach((id) => $(id).addEventListener("input", () => { $("log-error").textContent = ""; }));
 ["day", "radius", "near", "effort", "minutes", "km", "start", "end", "difficulty", "shape", "surroundings", "passphrase"]

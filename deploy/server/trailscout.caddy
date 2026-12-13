@@ -1,0 +1,31 @@
+# TrailScout, the public trail planner. uvicorn listens on 127.0.0.1:8080 only, so
+# every visitor comes through here. The app sets its own security headers (HSTS
+# included), so none are added here.
+#
+# No access log, on purpose: the site's privacy page promises that no log holds a
+# visitor's IP address or what they typed, and /api/places?q= carries the typed text.
+# So no fail2ban jail reads one either; the app limits each visitor itself.
+#
+# Put it in Caddy's config: as is in the Caddyfile, or as its own file that the Caddyfile
+# imports (for example /etc/caddy/sites/trailscout.caddy with `import sites/*.caddy`).
+# Point the domain's A record (and www) at the server first, so Caddy can get certificates.
+trailscout.fyi {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080 {
+		# The app's per-visitor limits count visitors by this header
+		# (TRAIL_SCOUT_CLIENT_IP_HEADER). Caddy sets it from the connection,
+		# replacing anything the visitor sent.
+		header_up X-Real-IP {remote_host}
+	}
+	# When the app can't answer (a deploy restarts it for a few seconds), say so in a
+	# sentence. Handling the error here also keeps Caddy from writing the failed request,
+	# with the visitor's address and the typed query, to the journal at error level.
+	handle_errors {
+		header Retry-After 30
+		respond "TrailScout can't answer right now (it may be restarting). Try again in a minute." {err.status_code}
+	}
+}
+
+www.trailscout.fyi {
+	redir https://trailscout.fyi{uri} permanent
+}
