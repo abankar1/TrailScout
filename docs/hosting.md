@@ -74,6 +74,7 @@ A visitor here means an IP address. The app reads it from the header named by `T
 
 ```bash
 python main.py ui --public --port 8011              # public mode without Docker: http://127.0.0.1:8011
+                                                    # (or Live preview in the local UI's header)
 docker build -t trailscout .
 docker run --rm -p 8080:8080 trailscout            # the image as deployed: http://localhost:8080
 ```

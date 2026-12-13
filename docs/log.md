@@ -11,6 +11,7 @@ timestamp: "2026-12-12T00:00:00Z"
 
 ## 2026-12-12
 
+- **Live preview.** The local UI's header links to the public website as it would look with this code, started on the next port on first click and stopped with the local UI; `./run.sh` offers it too ([web-ui.md](web-ui.md#live-preview)).
 - **Plans show their progress and can be stopped.** While a plan runs, the page says what it is doing and for how long (finding the place, the forecast, the trail search and its widening, then each agent in turn). Stop, or Esc, ends it at the next step ([web-ui.md](web-ui.md)).
 - **The same search shows at once.** The page keeps the plans the agents made for 3 hours in the browser, with Plan again to ask afresh. The server still keeps nothing.
 - **Faster agents.** Haiku answers without thinking first: 13 s instead of 18 s for a demo plan ([crew.md](crew.md#model-settings-on-crewai-115)).

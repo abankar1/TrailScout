@@ -22,6 +22,16 @@ python main.py ui --public     # as the public website runs it (see hosting.md)
 
 It binds to `127.0.0.1` by default because it is a local tool, and it reads the same `config.json` as the CLI ([operations.md](operations.md#configuration)). The same app runs as the public website at `trailscout.fyi` in public mode: no planner picker, no recorded demos, no server location, and each visitor's runs and hikes kept in their own browser. See [hosting.md](hosting.md).
 
+### Live preview
+
+**Live preview**, in the local page's header, opens the public website as it would look with this code, in a new tab. The first click starts it (about a second): a second server in public mode, as `python main.py ui --public` runs it, on the first free port after the local UI's (8001 beside 8000), bound to `127.0.0.1`. Later clicks open the running one.
+
+- Its own port is its own origin, so its browser storage (logged runs, an imported calendar, kept plans, last choices) stays apart from the local page's, as the real site's does.
+- It runs this checkout's code with your `config.json`, so agent mode there plans on the hosted model with your key, within the public site's limits (a few plans an hour, the daily cap).
+- It stops when the local UI stops. If the local UI is killed without stopping it, it notices and stops itself within a few seconds.
+- A public-mode TrailScout already answering on one of those ports (for example `./run.sh ui --public --port 8001`, also in `./run.sh`'s menu as "Preview the live website") is opened as it is and left running.
+- The public site has no Live preview link, and `/preview` is 404 there.
+
 ## The page
 
 - **A large heading**, "Plan your next trail", over a green mountain backdrop (`/static/hero.svg`, served by the app, as the Content-Security-Policy requires), with a line on what TrailScout does. The heading and search bar sit at a fixed place from the top, so nothing that changes below them moves them.
@@ -147,6 +157,7 @@ The ranking is recomputed with the same scoring the selector's tool uses, so a c
 | `GET /api/sample-calendar` | (none) | `data/sample-calendar.ics` as `text/calendar`, for the page to import. Local tool only: 404 on the public site |
 | `POST /api/log` | `trail`, `minutes`, `effort`, `activity` (`run`, the default, or `hike`), `km`, `day`, `notes` | A confirmation, for example "Logged Old Mill Path: 60 min, 5.0 km, easy hike on 2026-12-05." (on the public site it starts "Saved in this browser:"), and `known_trail`. On the public site, also the checked `run` for the browser to keep, with `"activity": "hike"` for a hike. Locally, `409` with the reason when the run log file isn't a run log; the file is left as it was |
 | `GET /healthz` | (none) | `{"ok": true}`, for the host's health check |
+| `GET /preview` | (none) | Local tool only: starts the [live preview](#live-preview) if it isn't running and redirects (`303`) to it. `503` with the reason if it can't start; `404` on the public site |
 
 A plan that can't run as asked returns 400 with the reason, before any job starts. For example:
 
