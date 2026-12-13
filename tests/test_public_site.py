@@ -4,6 +4,7 @@ the visitor's own runs and window, and the site's guards. No network, no model."
 from __future__ import annotations
 
 import importlib.util
+import json
 import threading
 from datetime import date, timedelta
 from pathlib import Path
@@ -83,12 +84,16 @@ def test_agent_mode_is_the_default_when_it_is_on(client, monkeypatch, web):
     assert r.status_code == 202 and web.HOSTED.used() == 1            # a plan that doesn't say runs in agent mode
 
 
-def test_agent_mode_runs_on_haiku_for_anyone(client, monkeypatch):
+def test_agent_mode_is_open_to_anyone_and_names_no_model(client, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-    mode = client.get("/api/options").json()["agent_mode"]
+    options = client.get("/api/options").json()
+    mode = options["agent_mode"]
     assert mode["available"] and not mode["used_up"] and not mode["passphrase"]
-    assert mode["model"] == "claude-haiku-5-5" and mode["left_today"] == 100
-    assert finish_plan(client, plan_body(backend="hosted"))["pick"]
+    assert mode["left_today"] == 100 and "model" not in mode
+    result = finish_plan(client, plan_body(backend="hosted"))
+    assert result["pick"]
+    for text in (json.dumps(options), result["planner"], result["report"]):
+        assert "haiku" not in text.lower() and "claude" not in text.lower()
 
 
 def test_agent_mode_limits_each_visitor(client, monkeypatch):

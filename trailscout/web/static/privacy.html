@@ -16,7 +16,8 @@
 
   <h2>What stays in your browser</h2>
   <p>The runs and hikes you log, the busy times from a calendar you import, your last choices and the agent mode
-    setting are kept in your browser's local storage on this device. TrailScout's server doesn't keep them.
+    setting are kept in your browser's local storage on this device. So are the plans agent mode made in the
+    last 3 hours, so the same search again shows at once. TrailScout's server doesn't keep any of them.
     Remove them with the buttons on the page, or by clearing this site's data in your browser.</p>
 
   <h2>What the server receives</h2>
@@ -41,8 +42,8 @@
     <li>The OpenStreetMap Overpass API receives an area around the rounded location, to find trails.</li>
     <li>In agent mode, the facts for that plan (place name, whether it's a run or a hike, your window and
       that morning's busy times, any effort, minutes or length you chose, the forecast, your recent runs and
-      hikes as totals plus the last five without notes, and the candidate trails) go to the hosted model's API
-      (claude-haiku-5-5), which answers with the decisions.</li>
+      hikes as totals plus the last five without notes, and the candidate trails) go to the API of the hosted
+      AI model the agents run on, which answers with the decisions.</li>
     <li>The site runs on Fly.io, whose network sees your IP address as it passes on each request.
       Cloudflare answers the DNS lookups for trailscout.fyi.</li>
   </ul>

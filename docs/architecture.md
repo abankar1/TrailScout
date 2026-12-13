@@ -43,6 +43,7 @@ The run prompt files, the run answer classes and a run plan's Score trails tool 
 | `trailscout/cassettes.py` | Recording and replaying the crew's model calls |
 | `trailscout/decision_tree.py` | The decision tree behind a pick, as data and as text |
 | `trailscout/flow.py` | `TrailScoutFlow` and `run_plan()` |
+| `trailscout/progress.py` | What a running plan is doing, for the page, and stopping it: the Flow, the trail search and each agent call `step()`, which raises `Stopped` once the runner presses Stop |
 | `trailscout/crew/` | `crew.py` (`@CrewBase`), `config/agents.yaml` and `config/tasks.yaml` (`agents_hike.yaml` and `tasks_hike.yaml` for a hike), `tools.py`, `guardrails.py`, `llms.py` (backends) |
 | `trailscout/scoring.py` | Shared scoring, running and walking pace, the rules path's run and hike targets, and weather preference |
 | `trailscout/recommend.py` | The rules path and the report |

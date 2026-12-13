@@ -10,10 +10,15 @@ mode, mostly waiting on the model API) run a few at a time; "local" plans (Qwen 
 this machine) one at a time. Finished jobs are kept for 15 minutes; ids are
 random, so one visitor can't read another's plan.
 
+Each job carries a progress Tracker (trailscout/progress.py): the stage the plan is at,
+for the page to show, and a stop flag. stop() ends a waiting job at once and a running
+one at its next stage, as "stopped".
+
 Usage:
     queue = JobQueue()
     job = queue.submit("fast", lambda: {"answer": 42})
-    queue.get(job.id).status   # queued | running | done | error
+    queue.get(job.id).status   # queued | running | done | error | stopped
+    queue.stop(job.id)
 """
 
 from __future__ import annotations
@@ -25,7 +30,9 @@ import time
 import traceback
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from ..progress import Stopped, Tracker, tracking
 
 log = logging.getLogger("trailscout.web")
 
@@ -48,6 +55,7 @@ class Job:
     result: dict | None = None
     error: str | None = None
     finished: float | None = None
+    tracker: Tracker = field(default_factory=Tracker)
 
 
 class JobQueue:
@@ -70,10 +78,17 @@ class JobQueue:
         return job
 
     def _run(self, job: Job, work: Callable[[], dict]) -> None:
-        job.status = "running"
+        with self._lock:
+            if job.status == "stopped":        # stopped while it waited
+                return
+            job.status = "running"
         try:
-            job.result = work()
+            with tracking(job.tracker):
+                job.result = work()
             job.status = "done"
+        except Stopped:
+            log.info("plan %s stopped", job.id)
+            job.status = "stopped"
         except Exception as e:
             # The error's type and where it happened, not its message: a message can quote
             # what the visitor typed, and the log keeps none of that.
@@ -83,6 +98,17 @@ class JobQueue:
             job.status = "error"
         finally:
             job.finished = time.time()
+
+    def stop(self, job_id: str) -> Job | None:
+        """Stop a job: a waiting one at once, a running one at its next stage."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or job.status not in ("queued", "running"):
+                return job
+            job.tracker.stop.set()
+            if job.status == "queued":
+                job.status, job.finished = "stopped", time.time()
+            return job
 
     def get(self, job_id: str) -> Job | None:
         with self._lock:

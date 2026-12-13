@@ -11,6 +11,12 @@ timestamp: "2026-12-12T00:00:00Z"
 
 ## 2026-12-12
 
+- **Plans show their progress and can be stopped.** While a plan runs, the page says what it is doing and for how long (finding the place, the forecast, the trail search and its widening, then each agent in turn). Stop, or Esc, ends it at the next step ([web-ui.md](web-ui.md)).
+- **The same search shows at once.** The page keeps the plans the agents made for 3 hours in the browser, with Plan again to ask afresh. The server still keeps nothing.
+- **Faster agents.** Haiku answers without thinking first: 13 s instead of 18 s for a demo plan ([crew.md](crew.md#model-settings-on-crewai-115)).
+- **Sturdier trail search.** An Overpass error page or timed-out query is no longer taken, or cached, as "no trails here"; a slow server gets a second one asked alongside after 10 seconds; a third server joins the list ([data-sources.md](data-sources.md)).
+- **The page names no model.** The planners read Local model and Hosted model, and "planned by" says the agents. The CLI and the docs still name the models.
+- **The history is 10 pull requests.** The repository was rebuilt as a first commit and 10 merged pull requests, and design diagrams are no longer kept in it.
 - **The name is TrailScout**, without the hyphen, everywhere:
   - on the website, in the CLI's output and help, and in the docs
   - the GitHub repository `abankar1/TrailScout` and its folder

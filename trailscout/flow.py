@@ -28,7 +28,7 @@ from datetime import date
 
 from crewai.flow.flow import Flow, listen, router, start
 
-from . import recommend, runlog, scoring, tools
+from . import progress, recommend, runlog, scoring, tools
 from .models import (SHOW_ACTIVITY, ConditionsReport, RunRecord, RunRequest, ScoutState, SessionTarget, TrailPick,
                      Window)
 
@@ -60,6 +60,7 @@ class TrailScoutFlow(Flow[ScoutState]):
             s.notes.append("no location set (TRAIL_SCOUT_LOCATION or --near): demo weather and demo trails")
         else:
             from .providers.location import resolve
+            progress.step(f"Finding {place}")
             try:
                 loc = resolve(place)
                 s.location_label = loc.label
@@ -69,6 +70,7 @@ class TrailScoutFlow(Flow[ScoutState]):
         s.weather = None
         if loc:
             from .providers.weather import open_meteo_summary
+            progress.step("Checking the forecast for your window")
             try:
                 s.weather = open_meteo_summary(loc, day, s.window)
             except Exception as exc:
@@ -97,6 +99,7 @@ class TrailScoutFlow(Flow[ScoutState]):
             s.trails_source = "demo trails (data/trails.csv)"
         activity = s.activity
         s.trails = [t for t in trails if scoring.estimate_minutes(t, activity) <= s.window.minutes]
+        progress.step()
 
         if demo:
             runs, source = [], ""
@@ -149,6 +152,7 @@ class TrailScoutFlow(Flow[ScoutState]):
 
     @listen("rules")
     def run_rules(self):
+        progress.step("Scoring the trails")
         recommend.apply_rules(self.state)
 
     @listen("no_fit")
@@ -206,7 +210,16 @@ class TrailScoutFlow(Flow[ScoutState]):
         crew = TrailScoutCrew(trails=s.trails, load=s.load, window_minutes=s.window.minutes,
                               verbose=s.verbose, judgment=judgment, writer=writer, facts=inputs,
                               effort=s.asked.effort, minutes=s.asked.minutes, activity=s.activity)
-        result = crew.crew().kickoff(inputs=inputs)
+        team = crew.crew()
+        # The page shows which agent is working, and Stop takes effect after the agent's
+        # current step. Callbacks don't reach the model, so recordings still replay.
+        later = iter(progress.AGENT_STAGES[1:])
+        for task in team.tasks:
+            task.callback = lambda _output: progress.step(next(later, None))
+        for agent in team.agents:
+            agent.step_callback = lambda _step: progress.step()
+        progress.step(progress.AGENT_STAGES[0])
+        result = team.kickoff(inputs=inputs)
         outputs = {o.name: o for o in result.tasks_output}
 
         def model(name, cls):

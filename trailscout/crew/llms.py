@@ -14,8 +14,11 @@ every number it returns. Set TRAIL_SCOUT_MODEL for a stronger judge.
 
 Settings that matter for the hosted models through CrewAI 1.15:
   - no temperature / top_p: the newest models reject sampling parameters
-  - no thinking config: CrewAI only accepts enabled/disabled, which the newest
-    models reject or limit; left unset, Haiku and Opus use adaptive thinking
+  - thinking off for Haiku: its agents make short, structured choices that the
+    guardrails check, and thinking first made every call slower. Haiku allows it
+    off at its default effort. Other models (Opus rejects "disabled") keep their
+    adaptive thinking. The setting is a plain dict: CrewAI's own config class
+    would also send "budget_tokens": null.
   - max_tokens 16000: calls are non-streaming, so keep the ceiling moderate
 
 Usage:
@@ -225,12 +228,19 @@ def backend_label(backend: str) -> str:
     return {"replay": "replay cassette", "rules": "rules"}.get(backend, backend)
 
 
+def hosted_llm(model: str) -> LLM:
+    llm = LLM(model=f"anthropic/{model}", max_tokens=MAX_TOKENS)
+    if model.startswith("claude-haiku-5"):
+        llm.thinking = {"type": "disabled"}
+    return llm
+
+
 def judgment_llm() -> LLM:
-    return LLM(model=f"anthropic/{model_names()[0]}", max_tokens=MAX_TOKENS)
+    return hosted_llm(model_names()[0])
 
 
 def writer_llm() -> LLM:
-    return LLM(model=f"anthropic/{model_names()[1]}", max_tokens=MAX_TOKENS)
+    return hosted_llm(model_names()[1])
 
 
 def qwen_llm() -> LLM:

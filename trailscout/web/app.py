@@ -9,7 +9,8 @@
                          nothing is stored, the browser keeps the answer
   GET  /api/sample-calendar  the made-up data/sample-calendar.ics, to try an import (local only)
   POST /api/plan         start a plan; returns a job id (202)
-  GET  /api/plan/{job}   the job's status, and the plan once it's done
+  GET  /api/plan/{job}   the job's status and stage, and the plan once it's done
+  POST /api/plan/{job}/stop  stop a plan: a waiting one at once, a running one at its next stage
   POST /api/log          record a run you did (public site: checks it and hands it back
                          for the browser to keep; nothing is stored on the server)
 
@@ -212,8 +213,8 @@ def _default_backend(cfg: settings.Settings, agent_mode: dict | None = None) -> 
 
 
 def _agent_mode(cfg: settings.Settings) -> dict:
-    """What the public page says about agent mode: the four agents on the hosted model."""
-    judge, _writer = llms.model_names()
+    """What the public page says about agent mode: the four agents on the hosted model,
+    which the page doesn't name."""
     left = max(0, cfg.agent_daily_cap - HOSTED.used())
     available = llms.has_api_key() and cfg.agent_daily_cap > 0
     if not available:
@@ -221,13 +222,12 @@ def _agent_mode(cfg: settings.Settings) -> dict:
     elif not left:
         why = "Today's agent-mode plans are used up, so the rules plan. Agent mode is back at midnight UTC."
     else:
-        why = f"Four agents on {judge} weigh your training, the weather and the trails. About a minute."
+        why = "Four agents weigh your training, the weather and the trails. About a minute."
     return {
         "available": available,
         "used_up": available and not left,
         "passphrase": bool(cfg.passphrase),
         "left_today": left if available else 0,
-        "model": judge,
         "why": why,
     }
 
@@ -284,11 +284,11 @@ def options() -> dict:
             {"id": "replay", "label": "Replay cassette", "available": bool(scenarios),
              "why": "The four agents' recorded answers on a made-up demo day: instant, no model." if scenarios
              else "No cassettes yet: run scripts/record_cassettes.py."},
-            {"id": "qwen", "label": "Local Qwen", "available": qwen_ok,
-             "why": f"The four agents on {llms.qwen_model()} through Ollama, on this computer: free, a few minutes a plan."
+            {"id": "qwen", "label": "Local model", "available": qwen_ok,
+             "why": "The four agents on a model on this computer: free, a few minutes a plan."
              if qwen_ok else qwen_why},
-            {"id": "hosted", "label": "Hosted models", "available": llms.has_api_key(),
-             "why": f"The four agents on the {llms.backend_label('hosted')}: under a cent a plan."
+            {"id": "hosted", "label": "Hosted model", "available": llms.has_api_key(),
+             "why": "The four agents on a hosted model: under a cent a plan, about a minute."
              if llms.has_api_key() else "Set ANTHROPIC_API_KEY in config.json."},
             {"id": "rules", "label": "Rules", "available": True,
              "why": "No agents: plain scoring picks the trail at once, free."},
@@ -339,7 +339,7 @@ def _result(s: ScoutState) -> dict:
         "activity": s.activity,
         "path": s.path,
         "backend": s.backend,
-        "planner": planner_label(s),
+        "planner": planner_label(s, plain=True),     # the page doesn't name the models
         "location_label": s.location_label,
         "window": s.window.model_dump() if s.window else None,
         "weather": s.weather.model_dump() if s.weather else None,
@@ -355,7 +355,7 @@ def _result(s: ScoutState) -> dict:
         "no_trails": s.no_trails,
         "asked": s.asked.model_dump(exclude_none=True),
         "token_usage": s.token_usage,
-        "report": format_report(s),
+        "report": format_report(s, plain=True),
         "tree": build_tree(s) if s.window else None,
     }
 
@@ -489,11 +489,23 @@ async def plan_status(job_id: str) -> dict:
     out = {"job": job.id, "status": job.status, "elapsed_s": round((job.finished or time.time()) - job.created)}
     if job.status == "queued":
         out["position"] = JOBS.position(job)
+    elif job.status == "running":
+        out["stage"] = job.tracker.stage
     elif job.status == "done":
         out["result"] = job.result
     elif job.status == "error":
         out["error"] = job.error
     return out
+
+
+@app.post("/api/plan/{job_id}/stop")
+def stop_plan(job_id: str) -> dict:
+    """Stop a plan the runner no longer wants. The id is the secret: only the page that
+    started the plan knows it."""
+    job = JOBS.stop(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="That plan has expired.")
+    return {"job": job.id, "status": "stopping" if job.status == "running" else job.status}
 
 
 @app.post("/api/log")
