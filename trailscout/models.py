@@ -67,6 +67,17 @@ class Window(BaseModel):
     events: list[dict] = []
 
 
+# The public site without a calendar or times: someone looking for a trail, not fitting one
+# into a morning. Any trail length fits, and the forecast covers the day's usual outing hours.
+OPEN_DAY = ("06:00", "20:00")
+ANY_TIME = "any time that day: no calendar or times"
+
+
+def any_time(w: Window | None) -> bool:
+    """Whether the window is the open day of a plan with no calendar and no times."""
+    return w is not None and w.constraint == ANY_TIME
+
+
 class RunRequest(BaseModel):
     """What the runner (or hiker) asked for. Anything left unset is decided as usual:
     effort and minutes by the coach (or the rules), the window by the calendar, and any

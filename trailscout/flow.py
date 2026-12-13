@@ -29,8 +29,8 @@ from datetime import date
 from crewai.flow.flow import Flow, listen, router, start
 
 from . import progress, recommend, runlog, scoring, tools
-from .models import (SHOW_ACTIVITY, ConditionsReport, RunRecord, RunRequest, ScoutState, SessionTarget, TrailPick,
-                     Window)
+from .models import (ANY_TIME, OPEN_DAY, SHOW_ACTIVITY, ConditionsReport, RunRecord, RunRequest, ScoutState,
+                     SessionTarget, TrailPick, Window, any_time)
 
 
 def configured_location() -> str | None:
@@ -121,7 +121,8 @@ class TrailScoutFlow(Flow[ScoutState]):
             fitting = s.trails
             s.trails = [t for t in fitting if all(keep(t) for _, keep in filters)]
             if not s.trails:
-                s.no_trails = (f"none of the {len(fitting)} trails that fit the window is "
+                which = "nearby" if any_time(s.window) else "that fit the window"
+                s.no_trails = (f"none of the {len(fitting)} trails {which} is "
                                + scoring.join_and([label for label, _ in filters]))
                 if s.asked.shape and not any(t.shape for t in fitting):
                     s.no_trails += " (these trails don't record whether they loop)"
@@ -265,7 +266,8 @@ def custom_window(w: Window, asked: RunRequest) -> Window:
 
 def plan_window(day: date, asked: RunRequest, public: bool = False, busy: list[dict] | None = None) -> Window:
     """The run window: from the runner's imported calendar (busy), else on the public site
-    the times they set, else the demo calendar. Their own start or end always wins."""
+    the times they set (or the open day when they set none), else the demo calendar. Their
+    own start or end always wins."""
     if busy is not None:
         return custom_window(tools.window_from_busy(day, busy, start=asked.start), asked)
     if public:
@@ -274,10 +276,13 @@ def plan_window(day: date, asked: RunRequest, public: bool = False, busy: list[d
 
 
 def visitor_window(asked: RunRequest) -> Window:
-    """The public site's window: there is no calendar, so the visitor's start and end are it."""
-    if not (asked.start and asked.end):
-        raise ValueError("the public site needs a start and an end time")
-    return Window(start=asked.start, end=asked.end, minutes=max(0, _clock(asked.end) - _clock(asked.start)),
+    """The public site's window without a calendar: the visitor's start and end, or with
+    neither, the open day."""
+    if not (asked.start or asked.end):
+        start, end = OPEN_DAY
+        return Window(start=start, end=end, minutes=_clock(end) - _clock(start), constraint=ANY_TIME, events=[])
+    start, end = asked.start or OPEN_DAY[0], asked.end or OPEN_DAY[1]
+    return Window(start=start, end=end, minutes=max(0, _clock(end) - _clock(start)),
                   constraint="set by you", events=[])
 
 
@@ -317,8 +322,9 @@ def check_backend(backend: str, day: date | None, near: str | None,
                   asked: RunRequest | None = None, public: bool = False,
                   busy: list[dict] | None = None) -> tuple[date, str | None]:
     """The day to plan, or an error message when the backend can't run as asked.
-    public: the public site, where the visitor's start and end are the window unless they
-    imported a calendar. busy: that day's busy times from their imported calendar."""
+    public: the public site, where the visitor's start and end (or with none, the open day)
+    are the window unless they imported a calendar. busy: that day's busy times from their
+    imported calendar."""
     from . import cassettes
     from .crew import llms
 
@@ -351,8 +357,6 @@ def check_backend(backend: str, day: date | None, near: str | None,
         return day or date.today(), "The hosted models need ANTHROPIC_API_KEY (in config.json or the environment)."
     day = day or date.today()
     verb = "hike" if hike else "run"
-    if public and busy is None and not (asked.start and asked.end):
-        return day, f"Say when you can {verb}: a start time and a back-by time (or import your calendar)."
     w = plan_window(day, asked, public=public, busy=busy)
     if busy is not None and not (asked.start and asked.end) and w.minutes < 10:
         return day, (f"Your calendar leaves {w.minutes} min to {verb} that morning ({w.constraint}). "

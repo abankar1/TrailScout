@@ -37,12 +37,13 @@ It binds to `127.0.0.1` by default because it is a local tool, and it reads the 
 - **A large heading**, "Plan your next trail", over a green mountain backdrop (`/static/hero.svg`, served by the app, as the Content-Security-Policy requires), with a line on what TrailScout does. The heading and search bar sit at a fixed place from the top, so nothing that changes below them moves them.
 - **A search bar in the middle.**
   - A Run or Hike switch above it.
-  - In the bar: Where, Day, the start and back-by times, and **Find trails**.
+  - In the bar: Where, Difficulty, **How long?** and **Find trails**.
+  - When a calendar sets the window (always on the local tool, and on the public site once you import one), a second row adds Day and the start and back-by times, with the button.
   - On a phone the bar's fields stack, with the button last.
 - **Under the bar:**
   - Who plans: the planners (local tool) or the Agent mode switch (public site). On the local tool, a line under the planners says what the chosen one does.
   - **More options**, which opens a panel with the kind of run or hike, the search radius and calendar import. Its label counts the choices you've set, for example "More options (2 set)". It opens by itself when choices kept from last time are set.
-- **Three steps** ("Where and when", "Forecast and trails", "Your trail") fill the space under the hero until the first plan.
+- **Three steps** ("Where and how long", "Forecast and trails", "Your trail") fill the space under the hero until the first plan.
 - **The results** appear below the bar, in place of the steps. The page scrolls to them once they're drawn, and back to the message if a plan fails.
 - **Log a run or hike you did** is a closed card at the foot.
 - It follows the system's dark mode, and moves without smooth scrolling when the system asks for reduced motion.
@@ -58,7 +59,7 @@ It binds to `127.0.0.1` by default because it is a local tool, and it reads the 
   - **Public site:** an **Agent mode** switch, on by default while agent mode is available. On, the four agents plan (on `claude-haiku-5-5`, which the page doesn't name); off, the rules plan at once. There are no recorded demos: the site's image carries no cassettes, and a replay request is refused.
 - **Run or hike?** Run (the default) or Hike (walking pace).
   - A hike times each trail at walking pace (Easy 12, Moderate 15 and Strenuous 20 minutes per km), so the same window fits fewer trails ([scoring.md](scoring.md)).
-  - When effort or minutes are blank, the planner decides from your recent hikes and runs, with a hike's usual lengths: easy about 60, moderate about 90 and long about 150 minutes.
+  - When effort is blank and the length is "Any length", the planner decides from your recent hikes and runs, with a hike's usual lengths: easy about 60, moderate about 90 and long about 150 minutes.
   - The headings follow the choice: "Plan a hike", "When can you hike?" and "What kind of hike?". The hint adds "Times are at walking pace."
   - The recorded demo days are run plans, so the Replay planner greys this switch out at Run.
 - **Where.**
@@ -66,18 +67,23 @@ It binds to `127.0.0.1` by default because it is a local tool, and it reads the 
   - As you type a town, it adds matching places from the Open-Meteo geocoding API, with region and country, for example "Boulder: Colorado, United States". Typing a state or country after a comma ranks it first: "Springfield, IL" lists Illinois first.
   - Arrow keys and Enter pick one; Escape closes the list. Typed `lat,lon` is used as is, rounded to about 1 km.
   - A place that can't be found is refused with a message, rather than quietly falling back to demo data.
-- **Day and Trails within.** The search radius, from 3 to 50 km.
-- **When can you run (or hike)?**
-  - A start time and a back-by time.
-  - Or an imported calendar, whose busy times set the window ([Calendar import](#calendar-import)).
-  - On the local tool, leaving both times blank uses the demo calendar.
-  - On the public site, without a calendar, blank times are filled with a suggestion: 06:30 to 08:00 for a run, 06:30 to 09:30 for a hike. Switching between Run and Hike moves them only while they are still the suggestion. Once you type a time, both stay as they are, even if they match a suggestion. Importing a calendar clears the suggestion (not times you typed), so the calendar sets the window.
-- **What kind of run (or hike)?** Each choice left as "Any" is decided for you ([operations.md](operations.md#your-own-choices)):
-  - effort (easy, moderate or long), minutes, and trail length (kept within 20%)
-  - difficulty (easy, moderate or strenuous)
+- **Difficulty** (easy, moderate or strenuous) and **How long?** (20 minutes to 8 hours), in the bar. "Any" leaves them to the planner.
+- **Trails within.** The search radius, from 3 to 50 km.
+- **When.**
+  - **Public site, no calendar:** no day or times. The plan is for any time of the day: today, or tomorrow from 16:00. Any trail length fits, and the forecast covers 06:00 to 20:00. The card reads "Any time that day.", and the decision tree starts with "When? any time that day".
+  - **With a calendar:** Day and "When can you run (or hike)?" appear. Blank times let the calendar's busy times set the window ([Calendar import](#calendar-import)); a start or back-by time you set replaces the calendar's. On the local tool, the demo calendar sets the window until you import one.
+  - "Back by" stays after "Start after": an end at or before the start moves to 30 minutes after it.
+- **The day and time pickers** (`static/picker.js`, the site's own, in place of the browser's date and time inputs).
+  - **Day** opens a month calendar: today ringed, the chosen day filled, days outside the range greyed out (on the public site, today to a week ahead), and Today and Tomorrow buttons. The field reads, for example, "Sun, Dec 13" with "Tomorrow" beside it. Arrow keys move by day and week, Page Up and Page Down by month, Enter picks and Escape closes. The log card's Day uses the same calendar, up to today, with Yesterday and Today buttons.
+  - **Start after** opens a list of times every 15 minutes, from early morning. You can type instead: "8", "830", "8:30", "8.30" or "8:30 pm". Something that isn't a time shakes the field and stays to be fixed; Escape puts the last time back.
+  - **Back by** lists only times after the start, counted from it, with how long each gives you: after an 08:32 start, "08:47 · 15 min", "09:02 · 30 min" and so on.
+  - Both lists start with "Calendar decides", which clears the time. On a touch screen the lists step every 5 minutes and no keyboard opens over them.
+  - Each keeps its value in a hidden input with the field's usual id (`day`, `start`, `end`, `log-day`), so the rest of the page reads and sets them as before.
+- **What kind of run (or hike)?** In More options. Each choice left as "Any" is decided for you ([operations.md](operations.md#your-own-choices)):
+  - effort (easy, moderate or long), and trail length (kept within 20%)
   - route (loop or out and back)
   - shade (shaded or open; mixed trails count as either)
-- **Remembered choices.** The page keeps your last choices, Run or hike included, in the browser (localStorage) and fills them in next time. If any of them are in **More options**, that panel opens.
+- **Remembered choices.** The page keeps your last choices, Run or hike included, in the browser (localStorage) and fills them in next time. If any of them are in **More options**, that panel opens. Times saved by the older page, which filled in suggested times, come back only if you typed them.
 - **While it plans.** A line says what the plan is doing and for how long: finding the place, checking the forecast, looking for trails (and widening the search), then which agent is working, for example "The trail selector is picking the trail (agent 3 of 4)… 21 s".
 - **Stop.** The button beside that line, or Esc, ends the plan. The page clears at once and says "Stopped"; the server ends the plan at its next step (during a trail lookup, within a second) and a plan still waiting in line never starts.
 - **The same search again.** A plan the agents made, locally or hosted, is kept in the browser for 3 hours (up to 8 plans). The same search, with the same place, day, choices, calendar and logged runs, shows it at once with "The same search as at 10:42, so this is that plan." and **Plan again** to ask the agents afresh. Rules plans are instant and never kept, and neither is a plan that fell back to the rules. Deleting your runs or your calendar deletes the kept plans.
@@ -86,7 +92,7 @@ It binds to `127.0.0.1` by default because it is a local tool, and it reads the 
 - **No trail.**
   - When OpenStreetMap has no trails within 15 km of the place, or can't be reached, the card says so instead of showing a pick.
   - When no trail fits the window, the card says so and suggests a short run from home, or a short walk for a hike.
-  - When your choices rule out every trail that fits the window, it names them, for example "none of the 12 trails that fit the window is rated easy and a loop". It then suggests fewer choices, a longer window or a bigger radius.
+  - When your choices rule out every trail that fits the window, it names them, for example "none of the 12 trails that fit the window is rated easy and a loop". It then suggests fewer choices, a longer window or a bigger radius. With no window ("any time that day") it says "trails nearby" and doesn't suggest a longer window.
 - **The decision tree** (next section).
 - **The brief** from the writer agent, on crew planners.
 - **The full trace.** The same text report the CLI prints.
@@ -134,8 +140,8 @@ In the CLI, `--calendar FILE.ics` does the same ([operations.md](operations.md#y
 
 The questions:
 
-1. **Free time this morning?** The window, with the busy times behind it. If no trail fits, the tree ends here at a dead end.
-2. **Which trails fit the window?** How many candidates are left, where they came from, and which of your choices (length, difficulty, route, shade) narrowed them. When none are left, the question names the choice, for example "Which trails are rated easy?", and the tree ends there.
+1. **Free time this morning?** The window, with the busy times behind it. If no trail fits, the tree ends here at a dead end. On the public site with no calendar or times it is **When?**, answered "any time that day".
+2. **Which trails fit the window?** ("Which trails are nearby?" with no window.) How many candidates are left, where they came from, and which of your choices (length, difficulty, route, shade) narrowed them. When none are left, the question names the choice, for example "Which trails are rated easy?", and the tree ends there.
 3. **Today's effort?** The coach's (or the rules') effort and target time, with the training load behind it.
 4. **Which surroundings suit the weather?** The conditions analyst's (or the rules') preference, with hazards and start time.
 5. **Which trail?** The candidates ranked by the target, effort and preference the planner actually used. Each one is marked as the pick (✔), an alternative (○) or not chosen (✗), with its rank, score and score breakdown.
@@ -148,9 +154,9 @@ The ranking is recomputed with the same scoring the selector's tool uses, so a c
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `GET /api/options` | (none) | Planners and whether each can run, the `default` planner, recorded days (none on the public site), today's date, the default radius, how many days a calendar covers (`calendar_days`) and whether the sample calendar is on offer (`sample_calendar`, local only). On the public site, also `agent_mode` (`available`, `used_up`, `left_today`, `passphrase`, `why`; no model name), the default window for a run (`window`) and for a hike (`hike_window`), and how many days ahead a plan may be (`max_days_ahead`) |
+| `GET /api/options` | (none) | Planners and whether each can run, the `default` planner, recorded days (none on the public site), today's date, the default radius, how many days a calendar covers (`calendar_days`) and whether the sample calendar is on offer (`sample_calendar`, local only). On the public site, also `agent_mode` (`available`, `used_up`, `left_today`, `passphrase`, `why`; no model name), and how many days ahead a plan may be (`max_days_ahead`) |
 | `GET /api/places?q=boul` | (none) | Up to 8 places matching the text: `value` (what to send as `near`), `name`, `detail` (region and country), `label`. No coordinates |
-| `POST /api/plan` | `day`, `near`, `radius_km`, `offline`. Optional: `backend` (left out: the `default` from `/api/options`), `activity` (`run`, the default, or `hike`), `effort`, `minutes`, `km`, `start` and `end` (HH:MM), `difficulty` (`Easy`, `Moderate`, `Strenuous`), `shape` (`loop`, `out-and-back`), `surroundings` (`shaded`, `exposed`), `busy` (that day's busy times, `[{"start", "end"}]`). Public site only: `runs` (the visitor's logged runs and hikes; a hike has `"activity": "hike"`) and `passphrase` | `202` with a `job` id |
+| `POST /api/plan` | `day`, `near`, `radius_km`, `offline`. Optional: `backend` (left out: the `default` from `/api/options`), `activity` (`run`, the default, or `hike`), `effort`, `minutes`, `km`, `start` and `end` (HH:MM), `difficulty` (`Easy`, `Moderate`, `Strenuous`), `shape` (`loop`, `out-and-back`), `surroundings` (`shaded`, `exposed`), `busy` (that day's busy times, `[{"start", "end"}]`). Public site only: `runs` (the visitor's logged runs and hikes; a hike has `"activity": "hike"`) and `passphrase`. On the public site, no `busy`, `start` or `end` plans for any time that day, and the result has `"any_time": true` | `202` with a `job` id |
 | `GET /api/plan/{job}` | (none) | `status`: `queued` (with `position` in line), `running` (with `stage`, what it is doing now), `done` (with `result`), `error` (with `error`) or `stopped`; and `elapsed_s`. The result holds `activity` (`run` or `hike`), the pick, `alternatives`, `more`, the window, weather and load, the agents' outputs, the brief, notes, the text report, the `tree`, and `calendar` (true when an imported calendar set the window). Each trail's `est_minutes` is at the plan's pace |
 | `POST /api/plan/{job}/stop` | (none) | `status`: `stopped` for a plan still in line, `stopping` for a running one (it ends at its next step), or the finished plan's status. `404` once the plan has expired |
 | `POST /api/calendar` | `ics` (a stripped calendar, up to 1 MB), `tz` (an IANA zone such as `America/Denver`), `first` (the visitor's today) | `first`, `days`, `busy` (each day's busy times before 12:00) and `count` |

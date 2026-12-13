@@ -128,13 +128,36 @@ def test_public_site_never_runs_local_qwen(client):
 
 # --- The visitor's place, window and runs -------------------------------------------
 
-def test_public_plan_needs_a_place_and_a_window(client):
+def test_public_plan_needs_a_place_and_a_near_day(client):
     r = client.post("/api/plan", json={"backend": "rules", "day": tomorrow()})
     assert r.status_code == 400 and "place" in r.json()["detail"]
-    r = client.post("/api/plan", json={"backend": "rules", "day": tomorrow(), "offline": True})
-    assert r.status_code == 400 and "start time" in r.json()["detail"]
     far = (date.today() + timedelta(days=30)).isoformat()
     assert client.post("/api/plan", json=plan_body(day=far)).status_code == 400
+
+
+def test_a_plan_without_a_calendar_or_times_is_for_any_time_that_day(client):
+    """Someone just looking for a trail: no calendar and no times plan for the open day, where
+    any trail length fits and the forecast covers the day's usual outing hours."""
+    from trailscout.models import OPEN_DAY
+
+    plan = finish_plan(client, {"backend": "rules", "day": tomorrow(), "offline": True, "minutes": 45})
+    assert plan["any_time"] and not plan["calendar"]
+    assert (plan["window"]["start"], plan["window"]["end"]) == OPEN_DAY
+    assert plan["target"]["target_minutes"] == 45
+    assert "Calendar: none imported and no times set, so any time that day." in plan["report"]
+    assert "Any time that day." in plan["report"]
+    assert plan["tree"]["question"] == "When?" and plan["tree"]["answer"] == "any time that day"
+    assert plan["tree"]["children"][0]["question"] == "Which trails are nearby?"
+
+    timed = finish_plan(client, plan_body())
+    assert not timed["any_time"] and timed["window"]["constraint"] == "set by you"
+    back_by = finish_plan(client, plan_body(start=None, end="09:00"))   # just a back-by time: from the open day's start
+    assert (back_by["window"]["start"], back_by["window"]["end"]) == ("06:00", "09:00") and not back_by["any_time"]
+
+
+def test_the_end_must_come_after_the_start(client):
+    r = client.post("/api/plan", json=plan_body(start="08:32", end="08:30"))
+    assert r.status_code == 400 and "too short" in r.json()["detail"]
 
 
 def test_public_plan_uses_only_the_visitors_window_and_runs(client):
@@ -271,6 +294,18 @@ def test_public_site_headers_redirect_and_size_cap(client):
     big = client.post("/api/log", content=b"{}", headers={"content-length": str(200_000),
                                                          "content-type": "application/json"})
     assert big.status_code == 413
+
+
+def test_the_day_and_times_use_the_sites_own_pickers(client):
+    # The browser's date and time inputs are swapped for picker.js, served by the site itself as the
+    # Content-Security-Policy requires, which keeps each value in a hidden input under the field's usual id.
+    page = client.get("/").text
+    assert page.index("/static/picker.js") < page.index("/static/app.js")   # the pickers are ready before app.js sets values
+    for field in ("day", "start", "end", "log-day"):
+        assert f'id="{field}" type="hidden" data-picker=' in page, field
+    assert 'type="date"' not in page and 'type="time"' not in page
+    script = client.get("/static/picker.js")
+    assert script.status_code == 200 and "javascript" in script.headers["content-type"]
 
 
 def test_public_logs_leave_out_what_visitors_typed(caplog):

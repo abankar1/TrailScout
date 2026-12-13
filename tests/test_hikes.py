@@ -328,8 +328,8 @@ def test_replay_cant_plan_a_hike():
     _, problem = flow_mod.check_backend("replay", day, None, RunRequest(activity="hike"))
     assert problem and "can't plan a hike" in problem
     assert flow_mod.check_backend("replay", day, None, RunRequest(activity="run")) == (day, None)
-    _, problem = flow_mod.check_backend("rules", day, None, RunRequest(activity="hike"), public=True)
-    assert problem == "Say when you can hike: a start time and a back-by time (or import your calendar)."
+    # The public site without a calendar or times plans a hike for any time that day.
+    assert flow_mod.check_backend("rules", day, None, RunRequest(activity="hike"), public=True) == (day, None)
 
 
 def test_a_hike_is_never_replayed_or_recorded():
@@ -563,8 +563,6 @@ def shown_trails(result: dict) -> list[dict]:
 def test_a_public_hike_plan(public):
     from conftest import finish_plan
 
-    options = public.get("/api/options").json()
-    assert options["window"] == ["06:30", "08:00"] and options["hike_window"] == ["06:30", "09:30"]
     hike = finish_plan(public, public_body(activity="hike"))
     assert hike["activity"] == "hike" and hike["asked"] == {"activity": "hike", "start": "06:30", "end": "08:00"}
     assert hike["load"]["source"] == "nothing logged in this browser yet"
@@ -602,8 +600,6 @@ def test_the_site_refuses_what_it_cant_plan(public):
     assert public.post("/api/plan", json=public_body(activity="swim")).status_code == 422
     r = public.post("/api/plan", json={"backend": "replay", "activity": "hike"})
     assert r.status_code == 400 and "no recorded demos" in r.json()["detail"]
-    r = public.post("/api/plan", json={"backend": "rules", "day": tomorrow(), "offline": True, "activity": "hike"})
-    assert r.status_code == 400 and r.json()["detail"].startswith("Say when you can hike")
 
 
 def test_logging_a_hike_on_the_public_site(public, tmp_path):
@@ -642,7 +638,6 @@ def test_a_local_log_that_isnt_a_log_is_left_alone(web, tmp_path):
 def test_logging_a_hike_locally_feeds_the_next_plan(web, tmp_path):
     from conftest import finish_plan
 
-    assert web.get("/api/options").json()["hike_window"] is None
     r = web.post("/api/log", json={"trail": "Old Mill Path", "minutes": 30, "effort": "long", "activity": "hike",
                                    "day": "2026-12-11"})
     assert r.status_code == 200 and r.json()["message"] == "Logged Old Mill Path: 30 min, 2.5 km, long hike on 2026-12-11."
