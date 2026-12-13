@@ -44,6 +44,7 @@ WEATHER=Cloudy python main.py --llm rules --offline   # override the demo weathe
 python main.py ui                       # the web UI on http://127.0.0.1:8000
 python main.py ui --open                # the same, and open it in your browser once it's ready
 python main.py ui --public --port 8011   # the web UI as the public website runs it
+                                         # (or the local UI's Live preview link, see web-ui.md)
 ```
 
 ### Your own choices

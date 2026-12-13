@@ -189,6 +189,7 @@ async function loadOptions() {
   shownActivity = $("activity").value;
   if (opts.public && !calendar()) fillDefaultTimes();
   $("calendar-sample").classList.toggle("hidden", !opts.sample_calendar);
+  $("live-preview").classList.toggle("hidden", Boolean(opts.public));   // the local tool's link to the public site
   showCalendar();
   showRuns();
   showFields();

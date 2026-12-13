@@ -21,6 +21,7 @@ Usage:
     python main.py ui                       # the web UI on http://127.0.0.1:8000
     python main.py ui --open                # the same, and open it in your browser once it's ready
     python main.py ui --public              # preview the public website (trailscout.fyi) locally
+                                            # (or the local page's Live preview link)
 
     python main.py log --trail "Mesa Trail" --minutes 52 --effort easy
     python main.py log --trail demo:old-mill-path --minutes 35 --effort easy --date 2026-12-03
@@ -181,7 +182,13 @@ def cmd_ui(args: argparse.Namespace) -> int:
     if args.public:
         os.environ["TRAIL_SCOUT_PUBLIC"] = "1"
     url = f"http://{args.host}:{args.port}"
-    print(f"TrailScout UI on {url}  (Ctrl+C to stop)")
+    if args.stop_with:   # started by the local page's Live preview link
+        from trailscout.web.preview import exit_with_parent
+
+        exit_with_parent(args.stop_with)
+        print(f"Live preview of the public website on {url}  (it stops with the local UI)")
+    else:
+        print(f"TrailScout UI on {url}  (Ctrl+C to stop)")
     if args.open:
         open_when_ready(url)
     uvicorn.run("trailscout.web.app:app", host=args.host, port=args.port, log_level="warning")
@@ -283,6 +290,7 @@ def main(argv: list[str] | None = None) -> int:
     ui.add_argument("--open", action="store_true", help="open the UI in your browser once it's ready")
     ui.add_argument("--public", action="store_true",
                     help="preview the public website locally (as TRAIL_SCOUT_PUBLIC=1 does)")
+    ui.add_argument("--stop-with", type=int, metavar="PID", help=argparse.SUPPRESS)  # the Live preview's parent
 
     args = parser.parse_args(argv)
     if args.command == "log":

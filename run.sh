@@ -10,6 +10,7 @@
 #   ./run.sh --llm qwen --effort long --minutes 75 --km 9   # your own choices instead of the coach's
 #   ./run.sh --llm rules --hike --offline   # a hike: walking pace and hike-length targets
 #   ./run.sh ui                       # the web UI on http://127.0.0.1:8000
+#   ./run.sh ui --public --port 8001  # the live website as this code would show it (the UI's Live preview link does the same)
 #   ./run.sh log --trail "Mesa Trail" --minutes 52 --effort easy
 #   ./run.sh log --trail "Mesa Trail" --minutes 95 --effort moderate --hike
 #   ./run.sh record                   # re-record the replay cassettes with local Qwen
@@ -276,10 +277,12 @@ ask_log() {
 
 args=("$@")
 if [ $# -eq 0 ] && [ -t 0 ]; then
-  case "$(ask_choice "What would you like to do?" 1 "Plan a run or hike" "Open the web UI" "Log a run or hike I did" \
+  case "$(ask_choice "What would you like to do?" 1 "Plan a run or hike" "Open the web UI" \
+    "Preview the live website (as this code would show it)" "Log a run or hike I did" \
     "Record the replay cassettes with local Qwen" "Run the tests")" in
     "Plan a run or hike") ask_plan ;;
     "Open the web UI") args=(ui --open) ;;
+    "Preview the live website"*) args=(ui --public --open --port 8001) ;;
     "Log a run or hike I did") ask_log ;;
     "Record the replay cassettes"*)
       if ! check_ollama; then
