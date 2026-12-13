@@ -24,6 +24,7 @@ it is the public website (trailscout.fyi): see web/settings.py and docs/hosting.
 Usage:
     python main.py ui                     # http://127.0.0.1:8000
     python main.py ui --public            # preview the public website locally
+                                          # (or the local page's Live preview link: GET /preview)
     uvicorn trailscout.web.app:app --reload
 """
 
@@ -61,7 +62,7 @@ from ..decision_tree import ranking  # noqa: E402
 from ..providers import ics, location  # noqa: E402
 from ..providers.trails import cache_dir  # noqa: E402
 from ..recommend import format_report, planner_label  # noqa: E402
-from . import settings  # noqa: E402
+from . import preview, settings  # noqa: E402
 from .jobs import Busy, JobQueue  # noqa: E402
 from .limits import HostedBudget, RateLimiter, client_ip  # noqa: E402
 
@@ -235,6 +236,20 @@ def _agent_mode(cfg: settings.Settings) -> dict:
 @app.get("/", include_in_schema=False)
 def page() -> FileResponse:
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/preview", include_in_schema=False)
+def live_preview(request: Request) -> RedirectResponse:
+    """Local tool only: the public website as it would look with this code, on the next free
+    port, started on first use (web/preview.py). Not on the public site."""
+    if settings.load().public:
+        raise HTTPException(status_code=404, detail="Not Found")
+    _host, local_port = request.scope.get("server") or (None, 8000)
+    try:
+        port = preview.start(int(local_port))
+    except preview.PreviewError as e:
+        return PlainTextResponse(f"The live preview didn't start: {e}.", status_code=503)
+    return RedirectResponse(f"http://{preview.HOST}:{port}/", status_code=303)
 
 
 @app.get("/about", include_in_schema=False)
