@@ -10,9 +10,16 @@ polygons in the same box. From those, plain Python works out:
 Results are cached per rounded location (about 1 km) and radius in data/cache/ (gitignored):
 trails barely change, so a place's trails are kept 6 months, and "no trails here" 30 days.
 The cache is capped (TRAIL_SCOUT_CACHE_MAX_MB, default 100 MB, at most 40 trails or about
-9 KB a place); past the cap the places used least recently are dropped first. Overpass is
-slow (often 30-60 s) and asks clients to be gentle: the servers are asked one at a time,
-and the next one only when the current one fails or hasn't answered in HEDGE_AFTER_S.
+9 KB a place); past the cap the places used least recently are dropped first.
+
+Overpass is slow (often 30-60 s), and overpass-api.de bans scripts that break its rules:
+one query at a time, at least 30 s after a 429 before the next, and as few calls as
+possible. So this module sends each server at most one query at a time; after a 429 leaves
+it alone for at least 30 s (or as long as it asks); retries a server at capacity (502, 503,
+504) after 5, 10 and 20 s, as its error page asks; gives a ban a day; joins an identical
+query already on its way instead of sending it twice; and widens a search only once. The
+servers are asked in turn: the next one when the last fails, or hasn't answered in
+HEDGE_AFTER_S.
 
 data/trail_prefs.csv (optional) lets you block trails or mark favorites:
     trail,status,note
@@ -32,7 +39,7 @@ import math
 import os
 import threading
 import time
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 
 import httpx
@@ -46,16 +53,20 @@ OVERPASS_URLS = [u.strip() for u in os.environ.get(
     "https://overpass-api.de/api/interpreter,https://overpass.private.coffee/api/interpreter,"
     "https://overpass.kumi.systems/api/interpreter",
 ).split(",") if u.strip()]
-RETRY_STATUS = {429, 502, 503, 504}
-BACKOFF_S = (5, 15)
-HEDGE_AFTER_S = 10.0               # a server this slow is often just queueing: ask the next one too
+RATE_LIMITED_STATUS = {429}          # too many queries from this address
+AT_CAPACITY_STATUS = {502, 503, 504} # the server is full for everyone: retry with growing waits
+BANNED_STATUS = {403, 406}           # refused outright (406: a banned user agent)
+BUSY_REST_S = 30.0                   # overpass-api.de: after a 429, wait at least 30 s
+CAPACITY_BACKOFF_S = (5.0, 10.0, 20.0)   # "wait a short interval, then retry ... double the wait"
+BANNED_REST_S = 24 * 3600.0          # a server that has banned this client is tried again a day later
+HEDGE_AFTER_S = 10.0                 # a server this slow is often just queueing: ask the next one too
 ELEVATION_URL = "https://api.open-meteo.com/v1/elevation"
 ROOT = Path(__file__).resolve().parents[2]
 DAY_S = 24 * 3600
 CACHE_TTL_S = 182 * DAY_S          # trails barely change: keep a place's trails 6 months
 EMPTY_CACHE_TTL_S = 30 * DAY_S     # "no trails here" is re-checked after 30 days, as new trails get mapped
 DEFAULT_CACHE_MAX_MB = 100.0
-WIDER_RADII_KM = (15.0, 30.0)      # tried in turn when nothing is mapped within the asked radius
+WIDER_RADII_KM = (15.0,)           # tried when nothing is mapped within the asked radius (once: each try is a heavy query)
 MAX_TRAILS = 40
 MIN_ONE_WAY_KM = 0.8
 MAX_RUN_KM = 30.0
@@ -133,60 +144,163 @@ out geom;"""
 
 
 class OverpassError(Exception):
-    """A server answered, but not with data: an error page, or a query that timed out."""
+    """A server answered, but not with data: an error page, a ban, a query that timed out,
+    or a server this process mustn't ask right now."""
+
+
+class OverpassBanned(OverpassError):
+    """The server has banned this client."""
 
 
 def overpass_json(r: httpx.Response) -> dict:
     """The answer's data. Overpass reports some failures with status 200: an HTML error
-    page, or JSON whose remark says the query timed out (with no or partial elements).
-    Neither may be taken, or cached, as "no trails here"."""
+    page, JSON with an "error" and no elements (a server that has banned this client
+    answers so, at once), or JSON whose remark says the query timed out (with no or partial
+    elements). None may be taken, or cached, as "no trails here"."""
     try:
         data = r.json()
     except ValueError:
         raise OverpassError("not JSON (an error page)") from None
+    if not isinstance(data, dict) or "elements" not in data:
+        error = str((data.get("error") if isinstance(data, dict) else None) or "no elements in the answer")
+        raise (OverpassBanned if "banned" in error.lower() else OverpassError)(error[:160])
     remark = str(data.get("remark") or "")
     if "error" in remark.lower() or "timed out" in remark.lower():
         raise OverpassError(remark[:120])
     return data
 
 
-def ask_overpass(url: str, query: str, sleep=time.sleep) -> dict:
-    """One server, backing off when it is busy (429/502/503/504) or unreachable."""
-    last: Exception | None = None
-    for attempt in range(len(BACKOFF_S) + 1):
-        try:
-            with http.client(timeout=httpx.Timeout(100.0, connect=10.0)) as c:
-                r = c.post(url, data={"data": query})
-            if r.status_code in RETRY_STATUS:
+# What this process has asked of each server, shared by every plan in it.
+_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="overpass")
+_state = threading.Lock()
+_server_locks: dict[str, threading.Lock] = {}     # one query at a time per server
+_resting_until: dict[str, float] = {}             # url -> time.monotonic() it may be asked again
+_in_flight: dict[tuple[str, str], "_Query"] = {}  # (url, query) -> the request plans are waiting on
+
+
+_sleep = time.sleep   # the waits between retries (tests replace it)
+
+
+class _Query:
+    """One query at one server, shared by every plan that wants its answer."""
+
+    def __init__(self, url: str, query: str):
+        self.url, self.query = url, query
+        self.waiters = 0
+        self.future: Future | None = None
+
+
+def reset_servers() -> None:
+    """Forget which servers are resting and which queries are on their way (for tests)."""
+    with _state:
+        _resting_until.clear()
+        _in_flight.clear()
+
+
+def resting(url: str) -> float:
+    """Seconds until this server may be asked again; 0 when it may be asked now."""
+    with _state:
+        return max(0.0, _resting_until.get(url, 0.0) - time.monotonic())
+
+
+def _rest(url: str, seconds: float) -> None:
+    with _state:
+        _resting_until[url] = max(_resting_until.get(url, 0.0), time.monotonic() + seconds)
+
+
+def _retry_after(r: httpx.Response) -> float:
+    value = r.headers.get("retry-after", "").strip()
+    return float(value) if value.isdigit() else 0.0
+
+
+def ask_overpass(url: str, query: str, wanted=lambda: True, sleep=time.sleep) -> dict:
+    """Ask one server, never while another query from this process is on its way to it.
+
+    - At capacity (502, 503, 504): ask again after CAPACITY_BACKOFF_S, then give up.
+    - Rate-limited (429) or no answer: rest the server for BUSY_REST_S, or its Retry-After
+      when longer, and give up. Banned: rest it for BANNED_REST_S.
+    The query is dropped unsent if, before a try, `wanted()` says nobody waits for it any more."""
+    with _state:
+        lock = _server_locks.setdefault(url, threading.Lock())
+    with lock:
+        for attempt in range(len(CAPACITY_BACKOFF_S) + 1):
+            if not wanted():
+                raise OverpassError("not needed any more")
+            wait_s = resting(url)
+            if wait_s:
+                raise OverpassError(f"resting for {wait_s:.0f} s after a busy answer")
+            try:
+                with http.client(timeout=httpx.Timeout(100.0, connect=10.0)) as c:
+                    r = c.post(url, data={"data": query})
+            except httpx.TransportError:
+                _rest(url, BUSY_REST_S)
+                raise
+            if r.status_code in AT_CAPACITY_STATUS and attempt < len(CAPACITY_BACKOFF_S):
+                sleep(CAPACITY_BACKOFF_S[attempt])
+                continue
+            if r.status_code in RATE_LIMITED_STATUS | AT_CAPACITY_STATUS:
+                _rest(url, max(BUSY_REST_S, _retry_after(r)))
                 raise httpx.HTTPStatusError(f"{r.status_code} busy", request=r.request, response=r)
+            if r.status_code in BANNED_STATUS:
+                _rest(url, BANNED_REST_S)
             r.raise_for_status()
-            return overpass_json(r)
-        except (httpx.TransportError, httpx.HTTPStatusError) as exc:
-            last = exc
-            status = getattr(getattr(exc, "response", None), "status_code", None)
-            if status is not None and status not in RETRY_STATUS:
-                raise  # a real error from this server
-            if attempt < len(BACKOFF_S):
-                sleep(BACKOFF_S[attempt])
-    raise last or OverpassError("no answer")
+            try:
+                return overpass_json(r)
+            except OverpassBanned:
+                _rest(url, BANNED_REST_S)
+                raise
+        raise OverpassError("no answer")   # not reached: the last try returns or raises
 
 
-def fetch_overpass(box: tuple[float, float, float, float], sleep=time.sleep) -> dict:
-    """Ask the servers in turn: the next one starts when the last has failed, or has been
-    quiet for HEDGE_AFTER_S. The first good answer wins; a slower request still running
-    is left to finish in the background. While waiting, a stopped plan ends at once."""
+def _join(url: str, query: str) -> _Query:
+    """The request for this query at this server: the one already on its way, or a new one."""
+    with _state:
+        q = _in_flight.get((url, query))
+        if q is None:
+            q = _in_flight[(url, query)] = _Query(url, query)
+            q.future = _POOL.submit(_run, q)
+        q.waiters += 1
+        return q
+
+
+def _leave(q: _Query) -> None:
+    with _state:
+        q.waiters -= 1
+
+
+def _run(q: _Query) -> dict:
+    try:
+        return ask_overpass(q.url, q.query, wanted=lambda: q.waiters > 0, sleep=_sleep)
+    finally:
+        with _state:
+            if _in_flight.get((q.url, q.query)) is q:
+                del _in_flight[(q.url, q.query)]
+
+
+def fetch_overpass(box: tuple[float, float, float, float]) -> dict:
+    """Ask the servers in turn, skipping any that is resting: the next one starts when the
+    last has failed, or has been quiet for HEDGE_AFTER_S. The first good answer wins. A
+    request already sent is left to finish (a plan that asks the same again joins it), and
+    one still waiting for its server is dropped. While waiting, a stopped plan ends at once."""
     from .. import progress
 
     query = overpass_query(box)
     urls = iter(OVERPASS_URLS)
-    pool = ThreadPoolExecutor(max(1, len(OVERPASS_URLS)), thread_name_prefix="overpass")
-    pending: set = set()
+    joined: list[_Query] = []
+    pending: dict[Future, _Query] = {}
     last: Exception | None = None
 
     def ask_next() -> None:
-        url = next(urls, None)
-        if url:
-            pending.add(pool.submit(ask_overpass, url, query, sleep))
+        nonlocal last
+        for url in urls:
+            wait_s = resting(url)
+            if wait_s:
+                last = OverpassError(f"{url.split('/')[2]} is resting for {wait_s:.0f} s")
+                continue
+            q = _join(url, query)
+            joined.append(q)
+            pending[q.future] = q
+            return
 
     try:
         ask_next()
@@ -195,7 +309,7 @@ def fetch_overpass(box: tuple[float, float, float, float], sleep=time.sleep) -> 
             done, _ = wait(pending, timeout=1.0, return_when=FIRST_COMPLETED)
             progress.step()
             for future in done:
-                pending.discard(future)
+                pending.pop(future)
                 try:
                     return future.result()
                 except (httpx.HTTPError, OverpassError) as exc:
@@ -205,8 +319,9 @@ def fetch_overpass(box: tuple[float, float, float, float], sleep=time.sleep) -> 
                 ask_next()
                 quiet = 0.0
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
-    raise last or RuntimeError("no Overpass endpoint configured")
+        for q in joined:
+            _leave(q)
+    raise last or OverpassError("no Overpass server configured")
 
 
 def _pts(geometry: list[dict] | None) -> list[tuple[float, float]]:
@@ -474,7 +589,7 @@ def trim_cache(keep: Path | None = None) -> list[Path]:
 
 
 def trails_near(loc: Location, radius_km: float = 6.0, prefs: bool = True) -> tuple[list[Trail], str, float]:
-    """Like nearby_trails, but widen the search (15 km, then 30 km) when nothing is mapped.
+    """Like nearby_trails, but widen the search once (to 15 km) when nothing is mapped.
 
     Returns (trails, source, radius actually used). An empty list means OpenStreetMap has
     no usable trails even at the widest radius.

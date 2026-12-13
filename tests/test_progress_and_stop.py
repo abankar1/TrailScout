@@ -175,6 +175,109 @@ def test_an_error_page_is_not_taken_as_no_trails(monkeypatch):
     assert asked == ["a.example", "b.example"]
 
 
+def test_a_server_that_banned_us_is_not_taken_as_no_trails(monkeypatch):
+    """overpass-api.de answers a banned address at once, with 200 and an error instead of
+    elements. That must send the query to the next server, not win the race as no trails."""
+    banned = {"error": "Your queries are permanently banned from overpass-api.de."}
+    asked = overpass(monkeypatch, lambda host: httpx.Response(200, json=banned) if host == "a.example"
+                     else httpx.Response(200, json=GOOD))
+    assert trails.fetch_overpass((0, 0, 1, 1)) == GOOD
+    assert asked == ["a.example", "b.example"]
+
+
+def test_a_ban_rests_that_server_for_a_day(monkeypatch):
+    banned = {"error": "Your queries are permanently banned from overpass-api.de."}
+    overpass(monkeypatch, lambda host: httpx.Response(200, json=banned) if host == "a.example"
+             else httpx.Response(200, json=GOOD))
+    trails.fetch_overpass((0, 0, 1, 1))
+    assert trails.resting(A) > 23 * 3600 and trails.resting(B) == 0
+
+
+def test_a_busy_server_rests_as_long_as_it_asks(monkeypatch):
+    overpass(monkeypatch, lambda host: httpx.Response(429, headers={"Retry-After": "120"}) if host == "a.example"
+             else httpx.Response(200, json=GOOD))
+    trails.fetch_overpass((0, 0, 1, 1))
+    assert 110 < trails.resting(A) <= 120
+
+
+def test_every_server_resting_is_an_error_without_a_request(monkeypatch):
+    asked = overpass(monkeypatch, lambda host: httpx.Response(200, json=GOOD))
+    trails._rest(A, 30)
+    trails._rest(B, 30)
+    with pytest.raises(trails.OverpassError, match="resting"):
+        trails.fetch_overpass((0, 0, 1, 1))
+    assert asked == []
+
+
+def test_one_query_at_a_time_per_server(monkeypatch):
+    """Two plans for different places at once: the second waits its turn at the server
+    instead of running alongside the first."""
+    monkeypatch.setattr(trails, "HEDGE_AFTER_S", 60.0)
+    running, most = [0], [0]
+    lock = threading.Lock()
+
+    def answer(host):
+        with lock:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        time.sleep(0.5)
+        with lock:
+            running[0] -= 1
+        return httpx.Response(200, json=GOOD)
+
+    overpass(monkeypatch, answer)
+    results = []
+    plans = [threading.Thread(target=lambda b=b: results.append(trails.fetch_overpass(b)))
+             for b in ((0, 0, 1, 1), (0, 0, 2, 2))]
+    for p in plans:
+        p.start()
+    for p in plans:
+        p.join()
+    assert results == [GOOD, GOOD] and most[0] == 1
+
+
+def test_the_same_query_again_joins_the_one_on_its_way(monkeypatch):
+    """A plan stopped while Overpass works, then planned again: the second plan waits for
+    the first request instead of sending the query again."""
+    def answer(host):
+        time.sleep(2)
+        return httpx.Response(200, json=GOOD)
+
+    asked = overpass(monkeypatch, answer)
+    tracker = progress.Tracker()
+    threading.Timer(0.3, tracker.stop.set).start()
+    with progress.tracking(tracker), pytest.raises(progress.Stopped):
+        trails.fetch_overpass((0, 0, 1, 1))
+    assert trails.fetch_overpass((0, 0, 1, 1)) == GOOD
+    assert asked == ["a.example"]
+
+
+def test_a_query_nobody_wants_any_more_is_not_sent(monkeypatch):
+    """A query waiting its turn at a server, whose plan has since been answered by another
+    server, is dropped unsent."""
+    monkeypatch.setattr(trails, "HEDGE_AFTER_S", 1.0)
+
+    def answer(host):
+        if host == "a.example":
+            time.sleep(3)
+        return httpx.Response(200, json=GOOD | {"from": host})
+
+    asked = overpass(monkeypatch, answer)
+    first = threading.Thread(target=trails.fetch_overpass, args=((0, 0, 1, 1),))
+    first.start()                                    # a.example is busy with this one
+    time.sleep(0.2)
+    assert trails.fetch_overpass((0, 0, 2, 2))["from"] == "b.example"   # waits at a, b answers
+    first.join()
+    time.sleep(0.3)
+    assert asked.count("a.example") == 1             # the second query never reached a.example
+
+
+def test_an_answer_without_elements_is_an_error(monkeypatch):
+    overpass(monkeypatch, lambda host: httpx.Response(200, json={"version": 0.6}))
+    with pytest.raises(trails.OverpassError, match="no elements"):
+        trails.fetch_overpass((0, 0, 1, 1))
+
+
 def test_a_timed_out_query_is_not_taken_as_no_trails(monkeypatch):
     timed_out = {"elements": [], "remark": 'runtime error: Query timed out in "query" at line 3 after 91 seconds.'}
     overpass(monkeypatch, lambda host: httpx.Response(200, json=timed_out))
