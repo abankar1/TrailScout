@@ -14,6 +14,7 @@ data/run_log.csv
 data/trail_prefs.csv
 docs
 tests
+deploy
 scripts/*
 !scripts/docker-entrypoint.sh
 *.md
