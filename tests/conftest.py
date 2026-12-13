@@ -53,6 +53,8 @@ def isolated(tmp_path, monkeypatch, request):
         from trailscout.crew import llms
         monkeypatch.setattr(llms, "qwen_status", lambda: (False, "Ollama isn't used in tests"))
     http.set_transport(replay)
+    from trailscout.providers import trails
+    trails.reset_servers()   # no server resting, no query on its way, from an earlier test
     monkeypatch.setenv("TRAIL_SCOUT_RUN_LOG", str(tmp_path / "run_log.csv"))
     monkeypatch.setenv("TRAIL_SCOUT_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("TRAIL_SCOUT_PREFS", str(tmp_path / "trail_prefs.csv"))
