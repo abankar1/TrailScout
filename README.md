@@ -96,7 +96,7 @@ With `qwen` or `replay`, nothing goes to a model provider. Your location and API
 
 ## License
 
-MIT
+All rights reserved. The code is public to read, but no licence is granted to copy, modify, host or distribute it ([LICENSE](LICENSE)).
 
 ## Related
 
