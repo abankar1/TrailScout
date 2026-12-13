@@ -296,6 +296,18 @@ def test_public_site_headers_redirect_and_size_cap(client):
     assert big.status_code == 413
 
 
+def test_the_day_and_times_use_the_sites_own_pickers(client):
+    # The browser's date and time inputs are swapped for picker.js, served by the site itself as the
+    # Content-Security-Policy requires, which keeps each value in a hidden input under the field's usual id.
+    page = client.get("/").text
+    assert page.index("/static/picker.js") < page.index("/static/app.js")   # the pickers are ready before app.js sets values
+    for field in ("day", "start", "end", "log-day"):
+        assert f'id="{field}" type="hidden" data-picker=' in page, field
+    assert 'type="date"' not in page and 'type="time"' not in page
+    script = client.get("/static/picker.js")
+    assert script.status_code == 200 and "javascript" in script.headers["content-type"]
+
+
 def test_public_logs_leave_out_what_visitors_typed(caplog):
     import logging
 

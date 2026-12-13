@@ -7,6 +7,7 @@
 <meta name="description" content="Find a trail for your morning run or hike from the weather, the time you have and how you've been getting out. Free, nothing to sign up for.">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
+<script src="/static/picker.js" defer></script>
 <script src="/static/app.js" defer></script>
 </head>
 <body class="home">
@@ -53,13 +54,13 @@
               <option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option><option value="75">1 h 15 min</option><option value="90">1 h 30 min</option><option value="120">2 hours</option><option value="150">2 h 30 min</option><option value="180">3 hours</option><option value="240">4 hours</option><option value="300">5 hours</option><option value="360">6 hours</option><option value="480">8 hours</option>
             </select></div>
           <div class="bar-break live when" aria-hidden="true"></div>
-          <div class="field day live when"><label for="day">Day</label><input id="day" type="date"></div>
+          <div class="field day live when"><label for="day">Day</label><input id="day" type="hidden" data-picker="date"></div>
           <div class="field times live when">
             <span class="field-label" id="when-title">When can you run?</span>
             <div class="times-row">
-              <input id="start" type="time" aria-label="Start after" title="Start after">
+              <input id="start" type="hidden" data-picker="time" data-label="Start after" data-placeholder="Start" data-clear="Calendar decides">
               <span aria-hidden="true">–</span>
-              <input id="end" type="time" aria-label="Back by" title="Back by">
+              <input id="end" type="hidden" data-picker="time" data-label="Back by" data-placeholder="Back by" data-clear="Calendar decides">
             </div>
           </div>
           <div class="field replay hidden" id="replay-fields">
@@ -175,7 +176,7 @@
         <div class="grid">
           <div><label for="log-activity">Activity</label>
             <select id="log-activity"><option value="run">Run</option><option value="hike">Hike</option></select></div>
-          <div><label for="log-day">Day</label><input id="log-day" type="date"></div>
+          <div><label for="log-day">Day</label><input id="log-day" type="hidden" data-picker="date"></div>
           <div class="wide"><label for="log-trail">Trail</label>
             <input id="log-trail" type="text" maxlength="120" required></div>
           <div><label for="log-minutes">Minutes</label><input id="log-minutes" type="number" min="1" max="1000" required></div>
