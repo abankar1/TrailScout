@@ -144,7 +144,9 @@ gh workflow enable daily-suggestion.yml -R abankar1/TrailScout
 
 `.github/workflows/deploy.yml` runs on pull requests and pushes to `main` and `release`, and on manual dispatch. It runs the tests, then builds the Docker image, starts it and plans once with it.
 
-The `release` branch is the live site. Only a push to `release` (or a manual run on it) goes on to deploy to Fly.io, so work merges into `main` first and reaches trailscout.fyi when `main` is merged into `release`. The deploy step runs only when a `FLY_API_TOKEN` repository secret is set; until then the workflow says so and stops. Setting it up is in [hosting.md](hosting.md#deploy-on-flyio).
+The `release` branch is the live site, so work merges into `main` first and reaches trailscout.fyi when `main` is merged into `release`. trailscout.fyi runs on its own server, which checks `release` every 5 minutes and deploys it when it moves, going back to the running commit if the new one fails its health check ([hosting.md](hosting.md#run-on-your-own-server)). The workflow deploys nothing there.
+
+The workflow can also deploy to Fly.io instead: only a push to `release` (or a manual run on it) does, and only when a `FLY_API_TOKEN` repository secret is set; until then it says so and stops. Setting it up is in [hosting.md](hosting.md#or-deploy-on-flyio).
 
 ## Regenerate demo data
 

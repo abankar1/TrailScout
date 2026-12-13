@@ -1,16 +1,16 @@
 ---
 type: Runbook
 title: Hosting the Public Website
-description: How TrailScout runs as a public website at trailscout.fyi with no accounts. Covers what public mode changes, agent mode on claude-haiku-5-5 and its limits, the settings and costs, and the steps to deploy on Fly.io with Cloudflare DNS.
-resource: fly.toml
-tags: [hosting, deployment, fly-io, cloudflare, docker, public-site]
+description: How TrailScout runs as a public website at trailscout.fyi with no accounts. Covers what public mode changes, agent mode on claude-haiku-5-5 and its limits, the settings and costs, and the steps to run it on your own server with systemd and Caddy (how trailscout.fyi runs) or on Fly.io, with Cloudflare DNS.
+resource: deploy/server
+tags: [hosting, deployment, self-hosting, systemd, caddy, fly-io, cloudflare, docker, public-site]
 status: active
 timestamp: "2026-12-12T00:00:00Z"
 ---
 
 # Hosting the Public Website
 
-The [web UI](web-ui.md) can run as a public website, open to anyone with no sign-up. That is the plan for `trailscout.fyi`. Setting `TRAIL_SCOUT_PUBLIC=1` turns on public mode, and the Docker image sets it.
+The [web UI](web-ui.md) can run as a public website, open to anyone with no sign-up. `trailscout.fyi` runs this way, on its own server ([Run on your own server](#run-on-your-own-server)). Setting `TRAIL_SCOUT_PUBLIC=1` turns on public mode; the server's environment file and the Docker image both set it.
 
 ## What public mode changes
 
@@ -55,20 +55,25 @@ When a visitor hits a limit, the page says so and plans with the rules instead.
 | Plans running at once | 4 rules or demo plans and 2 agent-mode plans. Up to 20 and 8 more wait in line; past that, the page says the site is busy |
 | Request size | 64 KB, or 1 MB for a calendar file |
 
-A visitor here means an IP address. The app reads it from the header named by `TRAIL_SCOUT_CLIENT_IP_HEADER`. On Fly.io that header is `Fly-Client-IP`: Fly's proxy sets it, so a visitor can't forge it. Addresses stay in memory only, until that visitor's allowance refills (at most half an hour).
+A visitor here means an IP address. The app reads it from the header named by `TRAIL_SCOUT_CLIENT_IP_HEADER`, which the proxy in front of it sets, so a visitor can't forge it:
+
+- Behind Caddy it is `X-Real-IP`, set from the connection, replacing anything the visitor sent. The app listens on 127.0.0.1 only, so nothing reaches it except through Caddy.
+- On Fly.io it is `Fly-Client-IP`, set by Fly's proxy.
+
+Addresses stay in memory only, until that visitor's allowance refills (at most half an hour).
 
 ## Settings
 
 | Variable | Meaning |
 |---|---|
 | `TRAIL_SCOUT_PUBLIC` | `1` for public mode. The Docker image sets it |
-| `ANTHROPIC_API_KEY` | Turns agent mode on. Keep it in a Fly secret, never in a file |
+| `ANTHROPIC_API_KEY` | Turns agent mode on. Keep it in the server's environment file (readable by root only) or a Fly secret, never in the repository |
 | `TRAIL_SCOUT_AGENT_DAILY_CAP` | Agent-mode plans a day for the whole site. Default 100; 0 turns agent mode off |
-| `TRAIL_SCOUT_PASSPHRASE` | Optional. Limits agent mode to visitors who know it. Keep it in a Fly secret |
-| `TRAIL_SCOUT_CLIENT_IP_HEADER` | The header that holds the visitor's address behind a proxy (`Fly-Client-IP`, set in `fly.toml`) |
+| `TRAIL_SCOUT_PASSPHRASE` | Optional. Limits agent mode to visitors who know it. Keep it where the key is |
+| `TRAIL_SCOUT_CLIENT_IP_HEADER` | The header that holds the visitor's address behind a proxy: `X-Real-IP` behind Caddy, `Fly-Client-IP` on Fly (set in `fly.toml`) |
 | `TRAIL_SCOUT_MODEL`, `TRAIL_SCOUT_WRITER_MODEL` | Other models for the agents ([crew.md](crew.md)) |
-| `TRAIL_SCOUT_CACHE_DIR` | Where the trail cache and the daily count live (`/data/cache` on the volume, in the image) |
-| `PORT` | The port the server listens on (8080) |
+| `TRAIL_SCOUT_CACHE_DIR` | Where the trail cache and the daily count live: `/opt/trailscout/data/cache` on your own server, `/data/cache` on the volume in the image |
+| `PORT` | The port the Docker image's server listens on (8080). On your own server the unit passes `--port 8080` to uvicorn |
 
 ## Try it locally
 
@@ -95,9 +100,47 @@ python scripts/smoke_test_models.py
 
 This check costs well under a cent. On 2026-11-27 it passed with `claude-opus-5-5` as the judgment model. It hasn't yet run with `claude-haiku-5-5` in that role, so run it before going live.
 
-If the tool-loop check fails, set `TRAIL_SCOUT_MODEL=claude-opus-5-5` in `fly.toml`'s `[env]` and lower the daily cap. With Opus a plan costs about $0.10 to $0.20, so a cap of 20 keeps the day under about $4.
+If the tool-loop check fails, set `TRAIL_SCOUT_MODEL=claude-opus-5-5` in the site's environment (the server's environment file, or `fly.toml`'s `[env]`) and lower the daily cap. With Opus a plan costs about $0.10 to $0.20, so a cap of 20 keeps the day under about $4.
 
-## Deploy on Fly.io
+## Run on your own server
+
+`trailscout.fyi` runs on one small Linux server with systemd and Caddy, next to other services. `deploy/server/` has the files:
+
+| File | What it does |
+|---|---|
+| `setup.sh` | One-time setup, run as root: a `trailscout` system user, a clone of the `release` branch in `/opt/trailscout/repo`, a Python 3.12 venv, the environment file and the units below. It then starts the app and the deploy timer |
+| `trailscout.service` | Runs uvicorn as `trailscout` on 127.0.0.1:8080. Capped at half a core and 1 GB of memory, and sandboxed by systemd: it can write only to `/opt/trailscout/data` |
+| `trailscout.env.example` | Public mode, the cache folder, the visitor-address header, the daily cap, and telemetry off. Installed as `/etc/trailscout/trailscout.env`, readable by root only |
+| `deploy.sh`, `trailscout-deploy.service`, `trailscout-deploy.timer` | Every 5 minutes: fetch `release`, and if it moved, install the requirements, restart the app and check `/healthz`. If the new commit fails the check, go back to the one that was running |
+| `trailscout.caddy` | The site for Caddy: HTTPS certificates, `www` and `http://` redirected to `https://trailscout.fyi`, the visitor's address in `X-Real-IP`, no access log, and a one-line answer while the app restarts |
+
+The server, its firewall and the DNS are yours to set up:
+
+1. On a server with systemd, git, Python 3.12 and Caddy, and ports 80 and 443 open, copy `deploy/server/` over and run this in it. It takes a few minutes on one core, mostly installing requirements, and ends by printing `{"ok":true}` from `/healthz`:
+
+   ```bash
+   sudo ./setup.sh
+   ```
+
+2. In Cloudflare's DNS for `trailscout.fyi`, point `A` records for `@` and `www` at the server, set to **DNS only** (grey cloud). Behind Cloudflare's proxy the app would see Cloudflare's addresses instead of visitors', so the per-visitor limits would lump visitors together.
+
+3. Add `trailscout.caddy` to Caddy's config, then check it and reload. Caddy gets the certificates within a minute:
+
+   ```bash
+   sudo caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+   ```
+
+4. For agent mode, add the key to the environment file without typing it on a command line. Run this from the repo on your own machine, with your server's SSH name in place of `SERVER`. It reads the key from `config.json`:
+
+   ```bash
+   python3 -c 'import json; print("ANTHROPIC_API_KEY=" + json.load(open("config.json"))["ANTHROPIC_API_KEY"])' | ssh SERVER 'sudo tee -a /etc/trailscout/trailscout.env >/dev/null && sudo systemctl restart trailscout'
+   ```
+
+From then on, merging `main` into `release` is the whole deploy: the timer picks it up within 5 minutes. To deploy at once, run `sudo systemctl start trailscout-deploy`. `journalctl -u trailscout-deploy` shows what each run did, and `journalctl -u trailscout` shows the app's log.
+
+**No access log, on purpose.** `/api/places?q=` carries what a visitor types into the Where box, so an access log would hold visitors' addresses next to the places they searched. The privacy page promises no log does. So Caddy keeps none for the site, and its error handler keeps it from logging failed requests while the app restarts. There is no flood ban reading a log either: the app's per-visitor limits and the service's CPU and memory caps bound what one visitor can do.
+
+## Or deploy on Fly.io
 
 The repo has everything Fly needs:
 
@@ -167,19 +210,21 @@ The account, billing, secrets and DNS are yours to set up:
 
 ## What the server keeps
 
-- **The trail cache on the volume:** the OpenStreetMap trails for each place searched, named by its coordinates rounded to about 1 km. Not tied to any visitor. A place's trails are kept 6 months, and the cache is capped at 100 MB of the 1 GB volume (about 11,000 places). Past the cap, the places used least recently are dropped ([data-sources.md](data-sources.md#trails-openstreetmap)).
+- **The trail cache** in `TRAIL_SCOUT_CACHE_DIR`: the OpenStreetMap trails for each place searched, named by its coordinates rounded to about 1 km. Not tied to any visitor. A place's trails are kept 6 months, and the cache is capped at 100 MB (about 11,000 places; on Fly, a tenth of the 1 GB volume). Past the cap, the places used least recently are dropped ([data-sources.md](data-sources.md#trails-openstreetmap)).
 - **`hosted-usage.json`:** today's date and how many agent-mode plans were made.
 - **In memory only:** finished plans for 15 minutes, so the page can fetch them, and visitor addresses for the limits.
 - **The log:**
   - It records each request's method, path, status and time, and for a failed plan, the error's type and where in the code it happened.
   - It records no IP addresses, query text, places or calendar data.
   - The access log is off. The HTTP libraries log warnings only, because at INFO they log every outgoing URL, and those URLs hold the place a visitor typed.
+  - On your own server, Caddy in front of the app keeps no access log for the site either ([Run on your own server](#run-on-your-own-server)).
 
 The site's own privacy page (`/privacy`, from `trailscout/web/static/privacy.html`) explains this to visitors. [privacy.md](privacy.md) covers the repository.
 
 ## Costs
 
-- **Fly.io:** one shared-CPU machine with 1 GB of memory that stops when nobody is using it, plus a 1 GB volume. Check Fly's pricing page. At this size it should be a few dollars a month at most.
+- **Your own server:** whatever it costs you. The app uses about 250 MB of memory and little CPU, so it fits beside other services on a small free-tier cloud server, as `trailscout.fyi` does. Caddy's certificates from Let's Encrypt are free.
+- **Fly.io, if used instead:** one shared-CPU machine with 1 GB of memory that stops when nobody is using it, plus a 1 GB volume. Check Fly's pricing page. At this size it should be a few dollars a month at most.
 - **The model:** about $0.003 to $0.006 per agent-mode plan. The daily cap allows at most about $0.60 a day.
 - **Free services:** Cloudflare DNS, Open-Meteo and Overpass cost nothing. Open-Meteo's free API is for non-commercial use, so a commercial site would need its paid plan. The trail cache keeps Overpass requests down.
 
