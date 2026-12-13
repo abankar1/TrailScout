@@ -84,7 +84,7 @@ It binds to `127.0.0.1` by default because it is a local tool, and it reads the 
 - **The pick.** Distance, difficulty, surroundings, estimated time (at walking pace for a hike), route, distance away, the free window and the effort. For a hike the effort reads, for example, "A moderate hike, about 90 min at walking pace." or "An easy hike, ..."; a rest day reads as it does for a run. Real trails link to their OpenStreetMap page.
 - **More trails.** The next-ranked trails, up to five suggestions in all, plus any notes, such as a fallback to the rules.
 - **No trail.**
-  - When OpenStreetMap has no trails within 30 km of the place, or can't be reached, the card says so instead of showing a pick.
+  - When OpenStreetMap has no trails within 15 km of the place, or can't be reached, the card says so instead of showing a pick.
   - When no trail fits the window, the card says so and suggests a short run from home, or a short walk for a hike.
   - When your choices rule out every trail that fits the window, it names them, for example "none of the 12 trails that fit the window is rated easy and a loop". It then suggests fewer choices, a longer window or a bigger radius.
 - **The decision tree** (next section).

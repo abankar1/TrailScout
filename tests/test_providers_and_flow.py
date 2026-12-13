@@ -49,16 +49,53 @@ def test_overpass_trails_and_cache(isolated, meta):
     assert [t.trail_id for t in again] == [t.trail_id for t in found]
 
 
-def test_overpass_busy_server_is_retried(monkeypatch):
+def test_a_busy_overpass_server_is_not_asked_again_and_the_next_one_is(monkeypatch):
     import httpx
     from trailscout.providers import http as http_mod
 
-    answers = iter([httpx.Response(502, text="at capacity"), httpx.Response(429, text="slow down"),
-                    httpx.Response(200, json={"elements": []})])
+    monkeypatch.setattr(trails, "OVERPASS_URLS", ["https://a.example/api", "https://b.example/api"])
+    asked = []
+
+    def handle(request):
+        asked.append(request.url.host)
+        if request.url.host == "a.example":
+            return httpx.Response(429, text="slow down")
+        return httpx.Response(200, json={"elements": []})
+    http_mod.set_transport(httpx.MockTransport(handle))
+    assert trails.fetch_overpass((0, 0, 1, 1)) == {"elements": []}
+    assert asked == ["a.example", "b.example"]          # a.example once, no retry
+    assert trails.resting("https://a.example/api") > 25
+    assert trails.fetch_overpass((0, 0, 2, 2)) == {"elements": []}
+    assert asked == ["a.example", "b.example", "b.example"]   # still resting: skipped
+
+
+def test_a_server_at_capacity_is_asked_again_with_growing_waits(monkeypatch):
+    """overpass-api.de's 502 page: "wait a short interval, then retry ... double the wait"."""
+    import httpx
+    from trailscout.providers import http as http_mod
+
+    monkeypatch.setattr(trails, "OVERPASS_URLS", ["https://a.example/api"])
+    answers = iter([httpx.Response(502, text="at capacity")] * 2 + [httpx.Response(200, json={"elements": []})])
     http_mod.set_transport(httpx.MockTransport(lambda request: next(answers)))
     waits = []
-    assert trails.fetch_overpass((0, 0, 1, 1), sleep=waits.append) == {"elements": []}
-    assert waits == [5, 15]
+    monkeypatch.setattr(trails, "_sleep", waits.append)
+    assert trails.fetch_overpass((0, 0, 1, 1)) == {"elements": []}
+    assert waits == [5.0, 10.0] and trails.resting("https://a.example/api") == 0
+
+
+def test_a_server_still_at_capacity_is_given_up_and_rested(monkeypatch):
+    import httpx
+    from trailscout.providers import http as http_mod
+
+    monkeypatch.setattr(trails, "OVERPASS_URLS", ["https://a.example/api"])
+    asked = []
+    http_mod.set_transport(httpx.MockTransport(lambda request: asked.append(1) or httpx.Response(503)))
+    waits = []
+    monkeypatch.setattr(trails, "_sleep", waits.append)
+    with pytest.raises(httpx.HTTPStatusError, match="503 busy"):
+        trails.fetch_overpass((0, 0, 1, 1))
+    assert waits == [5.0, 10.0, 20.0] and len(asked) == 4
+    assert trails.resting("https://a.example/api") > 25
 
 
 def test_stale_cache_used_when_overpass_is_down(isolated, meta, monkeypatch):
@@ -176,7 +213,7 @@ def test_search_widens_when_nothing_is_mapped(monkeypatch):
     found, _, used = trails.trails_near(loc, 6)
     assert found and used == 15 and asked == [6, 15]
     monkeypatch.setattr(trails, "nearby_trails", lambda loc, r, prefs=True: ([], "OpenStreetMap (fresh)"))
-    assert trails.trails_near(loc, 6)[0] == [] and trails.trails_near(loc, 6)[2] == 30
+    assert trails.trails_near(loc, 6)[0] == [] and trails.trails_near(loc, 6)[2] == 15   # widens once
     assert trails.trails_near(loc, 40)[2] == 40              # never narrower than asked
 
 

@@ -45,20 +45,23 @@ From those, plain Python builds up to 40 candidates, nearest first:
 - **Surroundings.** The share of 30 sampled points inside a forest: 60% or more is shaded, 20% or less is exposed, otherwise mixed.
 - **Difficulty.** OSM's `sac_scale` when tagged. Otherwise climb per km from the Open-Meteo elevation API: under 25 m/km is Easy, under 60 is Moderate, the rest Strenuous.
 
-Overpass is slow (often 30 to 60 seconds) and often busy, so TrailScout:
+Overpass is slow (often 30 to 60 seconds) and often busy, and `overpass-api.de` bans scripts that break its rules: one query at a time from one user, at least 30 seconds after a 429 before the next, as few calls as possible, and a user agent that names the script (TrailScout's names the app and its website). So TrailScout:
 
 - caches the result per rounded location and radius in `data/cache/`. Mapped trails barely change, so a place's trails are kept 6 months (182 days). An empty result ("no trails here") is kept 30 days, so a place is re-checked as trails get mapped there.
 - caps the cache at 100 MB (`TRAIL_SCOUT_CACHE_MAX_MB`). A place is one file of at most 40 trails, about 9 KB, so 100 MB holds roughly 11,000 places. After each new place is saved, the places used least recently are dropped until the cache fits. A cache hit counts as a use; the file's age still dates from when it was fetched.
 - asks the servers one at a time: `overpass-api.de`, then the mirrors `overpass.private.coffee` and `overpass.kumi.systems`. The next one starts as soon as a server fails, or alongside one that hasn't answered in 10 seconds (`HEDGE_AFTER_S`), since a slow server is often just queueing. The first good answer wins.
-- retries a busy server (429, 502, 503, 504) after 5 and then 15 seconds
-- treats an answer that isn't data as a failure, never as "no trails here": an HTML error page sent with status 200, or JSON whose remark says the query timed out. Neither is cached.
+- sends each server at most one query at a time, from all the plans in the server process. A second plan for another place waits its turn at that server, and is dropped unsent if another server answers it first or the plan is stopped.
+- joins an identical query already on its way instead of sending it again, so stopping a plan and planning the same place again costs one query
+- retries a server at capacity (502, 503, 504: full for everyone) after 5, 10 and 20 seconds, as its error page asks, then gives up on it for 30 seconds
+- after a 429 (too many queries from this address), leaves that server alone for at least 30 seconds, or as long as its `Retry-After` asks, and asks the next one
+- treats an answer that isn't data as a failure, never as "no trails here": an HTML error page sent with status 200, JSON with an `error` and no elements (how `overpass-api.de` answers a banned client), or JSON whose remark says the query timed out. None is cached. A ban rests that server for a day.
 - falls back to an expired cache when every server fails
 
-On 2026-12-12, `overpass-api.de` took 40 to 60 seconds per query, even for a 3 km box, and both mirrors sent error pages, so the first plan for a new place can still take a minute or two. The page shows each step while it waits, and Stop ends the plan at once ([web-ui.md](web-ui.md)).
+On 2026-12-12, `overpass-api.de` took 40 to 60 seconds per query, even for a 3 km box, and that evening often answered "at capacity" (502); both mirrors sent error pages. So the first plan for a new place can still take a minute or two, or fail. It answers requests that use curl's stock user agent with "Your queries are permanently banned", whatever the address, so check it with a named user agent (`curl -A "TrailScout/0.3 (+https://trailscout.fyi)" https://overpass-api.de/api/status`). The page shows each step while it waits, and Stop ends the plan at once ([web-ui.md](web-ui.md)).
 
-**Widening.** Small towns often have no mapped trails within 6 km. When the asked radius finds none, TrailScout searches 15 km and then 30 km, and notes the widening in the report. The page says so while it happens: "Nothing mapped within 6 km, so looking within 15 km".
+**Widening.** Small towns often have no mapped trails within 6 km. When the asked radius finds none, TrailScout searches once more, within 15 km (each search is a heavy query), and notes the widening in the report. The page says so while it happens: "Nothing mapped within 6 km, so looking within 15 km".
 
-**Real places get real trails or none.** If nothing is mapped within 30 km, or Overpass can't be reached and nothing is cached, the plan says so and suggests no trail. It does not show the fictional demo trails, because they would read like real trails at that place. Demo trails are used only when there is no location: demo mode, `--offline`, replay, or a place that can't be found.
+**Real places get real trails or none.** If nothing is mapped within 15 km, or Overpass can't be reached and nothing is cached, the plan says so and suggests no trail. It does not show the fictional demo trails, because they would read like real trails at that place. Demo trails are used only when there is no location: demo mode, `--offline`, replay, or a place that can't be found.
 
 Runs and hikes use the same trails, live or demo; difficulty sets the running or walking pace on each ([scoring.md](scoring.md)). The demo list was a hiking list from the start: the header of `data/trails.csv` reads `Hike Name,Length (km),Strenuous Level,Surrounding Type`.
 
