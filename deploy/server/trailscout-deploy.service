@@ -1,0 +1,8 @@
+[Unit]
+Description=Deploy TrailScout if the release branch moved
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/trailscout/deploy.sh --if-changed

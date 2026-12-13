@@ -1,0 +1,45 @@
+# TrailScout's public website (trailscout.fyi). uvicorn listens on 127.0.0.1:8080 only,
+# so every visitor comes through Caddy (/etc/caddy/sites/trailscout.caddy).
+# Install as /etc/systemd/system/trailscout.service.
+[Unit]
+Description=TrailScout, the public trail planner (uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=trailscout
+Group=trailscout
+WorkingDirectory=/opt/trailscout/repo
+EnvironmentFile=/etc/trailscout/trailscout.env
+Environment=HOME=/opt/trailscout/data
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/trailscout/venv/bin/uvicorn trailscout.web.app:app \
+    --host 127.0.0.1 --port 8080 --proxy-headers --forwarded-allow-ips 127.0.0.1 \
+    --no-access-log --timeout-graceful-shutdown 20
+Restart=on-failure
+RestartSec=5
+
+# A small share of a small server, so other services on it keep theirs.
+CPUQuota=50%
+CPUWeight=50
+MemoryHigh=768M
+MemoryMax=1G
+TasksMax=256
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/opt/trailscout/data
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
