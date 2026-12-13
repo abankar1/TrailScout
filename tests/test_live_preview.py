@@ -131,6 +131,9 @@ def test_a_port_just_let_go_of_is_free_again():
     """The preview restarted after the local UI did: its old port is in TIME_WAIT, which
     uvicorn binds over, so the preview keeps its port."""
     listener = socket.socket()
+    # As uvicorn's listener does. Linux binds over a port in TIME_WAIT only when both the old
+    # socket and the new one ask to; macOS lets the new one alone decide.
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind(("127.0.0.1", 0))
     listener.listen()
     port = listener.getsockname()[1]
