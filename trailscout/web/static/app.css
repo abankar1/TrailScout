@@ -161,7 +161,7 @@ footer a { color: var(--muted); }
 .seg-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .seg-btn:disabled, .below-bar .toggle:disabled { opacity: .45; cursor: not-allowed; }
 
-.bar { display: flex; align-items: stretch; background: var(--card); color: var(--ink); border-radius: 22px; padding: 8px;
+.bar { display: flex; flex-wrap: wrap; align-items: stretch; background: var(--card); color: var(--ink); border-radius: 22px; padding: 8px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, .28), 0 2px 8px rgba(0, 0, 0, .12); text-align: left; }
 .bar .field { flex: 1 1 0; min-width: 0; padding: 8px 16px; border-radius: 16px; display: flex; flex-direction: column; justify-content: center; }
 .bar .field + .field { border-left: 1px solid var(--line); }
@@ -179,6 +179,9 @@ footer a { color: var(--muted); }
   background: linear-gradient(135deg, #12805f, #0f6e56); color: #fff; box-shadow: 0 6px 18px rgba(15, 110, 86, .35); }
 .bar .go:hover { filter: brightness(1.08); }
 .bar .combo ul { left: -16px; right: -16px; top: calc(100% + 14px); }
+/* With a calendar the bar takes two rows: where and what kind of trail, then the day and times. */
+.bar .bar-break { flex: 0 0 100%; height: 1px; margin: 6px 0;
+  background: linear-gradient(to right, transparent 16px, var(--line) 16px, var(--line) calc(100% - 16px), transparent calc(100% - 16px)); }
 
 .below-bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 22px; margin-top: 16px;
   color: rgba(255, 255, 255, .9); }
@@ -233,6 +236,7 @@ footer a { color: var(--muted); }
   .bar .field { padding: 10px 12px; }
   .bar .field + .field { border-left: 0; border-top: 1px solid var(--line); }
   .bar .field.replay { flex: 1 1 auto; }   /* fills the height the bar keeps for a replay */
+  .bar .bar-break { flex: none; margin: 0 12px; background: var(--line); }
   .bar .go { margin: 6px 0 0; padding: 14px; }
   .bar .combo ul { left: -12px; right: -12px; }
   .more { grid-template-columns: 1fr; padding: 16px; }

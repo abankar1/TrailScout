@@ -20,8 +20,8 @@
     <div class="hero-inner">
       <p class="eyebrow">Morning trail planner</p>
       <h1 class="hero-title">Plan your next trail</h1>
-      <p class="hero-sub">Say where and when. TrailScout reads the forecast, the trails mapped nearby and how
-        you've been getting out, then picks the trail for your run or hike.</p>
+      <p class="hero-sub">Say where, how hard and how long. TrailScout reads the forecast, the trails mapped
+        nearby and how you've been getting out, then picks the trail for your run or hike.</p>
 
       <form id="plan-form" class="search" novalidate>
         <h2 id="plan-title" class="sr-only">Plan a run</h2>
@@ -42,8 +42,19 @@
               <ul id="near-list" role="listbox" class="hidden"></ul>
             </div>
           </div>
-          <div class="field day live"><label for="day">Day</label><input id="day" type="date"></div>
-          <div class="field times live">
+          <div class="field pick live"><label for="difficulty">Difficulty</label>
+            <select id="difficulty">
+              <option value="">Any</option><option value="Easy">Easy</option>
+              <option value="Moderate">Moderate</option><option value="Strenuous">Strenuous</option>
+            </select></div>
+          <div class="field pick live"><label for="minutes">How long?</label>
+            <select id="minutes">
+              <option value="">Any length</option>
+              <option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option><option value="75">1 h 15 min</option><option value="90">1 h 30 min</option><option value="120">2 hours</option><option value="150">2 h 30 min</option><option value="180">3 hours</option><option value="240">4 hours</option><option value="300">5 hours</option><option value="360">6 hours</option><option value="480">8 hours</option>
+            </select></div>
+          <div class="bar-break live when" aria-hidden="true"></div>
+          <div class="field day live when"><label for="day">Day</label><input id="day" type="date"></div>
+          <div class="field times live when">
             <span class="field-label" id="when-title">When can you run?</span>
             <div class="times-row">
               <input id="start" type="time" aria-label="Start after" title="Start after">
@@ -86,13 +97,7 @@
                   <option value="">Planner decides</option>
                   <option value="easy">Easy</option><option value="moderate">Moderate</option><option value="long">Long</option>
                 </select></div>
-              <div><label for="minutes">Minutes</label><input id="minutes" type="number" min="1" max="600" step="1" placeholder="Any"></div>
               <div><label for="km">Trail length (km)</label><input id="km" type="number" min="0.5" max="100" step="0.5" placeholder="Any"></div>
-              <div><label for="difficulty">Difficulty</label>
-                <select id="difficulty">
-                  <option value="">Any</option><option value="Easy">Easy</option>
-                  <option value="Moderate">Moderate</option><option value="Strenuous">Strenuous</option>
-                </select></div>
               <div><label for="shape">Route</label>
                 <select id="shape">
                   <option value="">Any</option><option value="loop">Loop</option><option value="out-and-back">Out and back</option>
@@ -102,7 +107,7 @@
                   <option value="">Any</option><option value="shaded">Shaded</option><option value="exposed">Open</option>
                 </select></div>
             </div>
-            <p class="hint" id="kind-hint">Length keeps trails within 20%. Blank effort and minutes: the planner decides from your recent runs.</p>
+            <p class="hint" id="kind-hint">Length keeps trails within 20%. With effort blank and any length, the planner decides from your recent runs.</p>
           </div>
           <div class="group">
             <h3>Search and calendar</h3>
@@ -141,8 +146,8 @@
 
   <section class="how" id="placeholder">
     <ol class="steps">
-      <li><strong>Where and when</strong><span>A town, the day, and the time you have. Or import your calendar.</span></li>
-      <li><strong>Forecast and trails</strong><span>The weather for that window and the trails OpenStreetMap maps nearby, timed at your pace.</span></li>
+      <li><strong>Where and how long</strong><span>A town, how hard and how long. Import your calendar to fit it around a busy morning.</span></li>
+      <li><strong>Forecast and trails</strong><span>The weather for the day or your window, and the trails OpenStreetMap maps nearby, timed at your pace.</span></li>
       <li><strong>Your trail</strong><span>A pick and up to four more, with the reasoning behind it as a decision tree.</span></li>
     </ol>
   </section>
