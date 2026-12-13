@@ -18,7 +18,7 @@ The [web UI](web-ui.md) can run as a public website, open to anyone with no sign
 |---|---|---|
 | Who plans | Local Qwen (the default when it can run, else the rules), replay, hosted models or rules | Agent mode (the crew on `claude-haiku-5-5`), the default while the site has a key and plans left today; otherwise the rules. No recorded demos: the image has no cassettes, and a replay request is refused |
 | Where | Your saved location, a place, or demo data | A place the visitor types, or demo data. The server's own location is never used |
-| When | The demo calendar, your own times, or the busy times from a calendar file you import | The visitor's own times (the page suggests 06:30 to 08:00 for a run and 06:30 to 09:30 for a hike), or the busy times from a calendar file they import |
+| When | The demo calendar, your own times, or the busy times from a calendar file you import | Any time that day, until the visitor imports a calendar: then its busy times, or the times they set |
 | Runs and hikes | Your run log in `data/run_log.csv` | Kept in the visitor's browser and sent with each plan. The server stores none |
 | Trail preferences | `data/trail_prefs.csv` | Not used |
 | Days | Any | Yesterday to a week ahead |
