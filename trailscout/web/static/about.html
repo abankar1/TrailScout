@@ -8,49 +8,94 @@
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
-<header><a class="brand" href="/">TrailScout</a><span class="tagline">Plan a morning trail run or hike</span></header>
-<article class="page">
-  <h1>About TrailScout</h1>
-  <p>TrailScout suggests a trail for a morning run or hike. You say whether you'll run or hike, where and
-    when, and what kind of outing you'd like. It checks the forecast for that window and the trails mapped
-    nearby, weighs how you've been running and hiking lately, and suggests up to five trails with the
-    reasons for its pick. A hike plans at walking pace (about 3 to 5 km an hour, slower on steep trails), so
-    the same window fits shorter trails.</p>
+<body class="home doc">
+<header class="top">
+  <a class="brand" href="/">TrailScout</a>
+  <nav><a href="/about" aria-current="page">About</a><a href="/privacy">Privacy</a></nav>
+</header>
+<main>
+  <section class="hero">
+    <div class="hero-inner">
+      <p class="eyebrow">About</p>
+      <h1 class="hero-title">How TrailScout works</h1>
+      <p class="hero-sub">You say whether you'll run or hike, where, and what kind of outing you'd like. TrailScout
+        checks the forecast and the trails mapped nearby, weighs how you've been running and hiking lately, and
+        suggests up to five trails with the reasons for its pick.</p>
+    </div>
+  </section>
 
-  <h2>How it decides</h2>
-  <ul>
-    <li><strong>Agent mode on:</strong> four agents work it out on a hosted AI model. A coach
-      picks the effort and time from your recent runs and hikes, a conditions analyst reads the forecast, a trail
-      selector scores the trails and picks one, and a writer explains the plan. Code checks every answer:
-      the trail must be a real candidate and every number in the brief must come from the data. The page
-      shows which agent is working, and Stop ends the plan. The same search again within 3 hours shows the
-      plan your browser kept, at once.</li>
-    <li><strong>Agent mode off:</strong> fixed rules score each trail on how well it fits your time, the
-      weather, how recently you ran or hiked it and today's effort. Instant, and the same answer every time.</li>
-  </ul>
-  <p>The decision tree under each plan shows every question the planner answered and who answered it.</p>
+  <div class="doc-body">
+    <div class="tiles">
+      <section class="tile">
+        <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.5" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M13.5 15.2c.9-.8 1.9-1.2 3-1.2 2.3 0 4 1.6 4.5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+        <h2>Agent mode on</h2>
+        <p>Four agents work it out on a hosted AI model:</p>
+        <ul class="roles">
+          <li><b>Coach</b><span>picks the effort and time from your recent runs and hikes</span></li>
+          <li><b>Conditions analyst</b><span>reads the forecast</span></li>
+          <li><b>Trail selector</b><span>scores the trails and picks one</span></li>
+          <li><b>Writer</b><span>explains the plan</span></li>
+        </ul>
+        <p>Code checks every answer: the trail must be a real candidate and every number in the brief must come
+          from the data. The page shows which agent is working, and Stop ends the plan. The same search again
+          within 3 hours shows the plan your browser kept, at once.</p>
+      </section>
+      <section class="tile">
+        <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
+        <h2>Agent mode off</h2>
+        <p>Fixed rules score each trail on how well it fits your time, the weather, how recently you ran or hiked it
+          and today's effort. Instant, and the same answer every time.</p>
+        <p>Either way, the decision tree under each plan shows every question the planner answered and who
+          answered it.</p>
+        <p>A hike plans at walking pace (about 3 to 5 km an hour, slower on steep trails), so the same time fits
+          shorter trails.</p>
+      </section>
+    </div>
 
-  <h2>Where the data comes from</h2>
-  <ul>
-    <li>Weather, air quality, place search and elevation: <a href="https://open-meteo.com/">Open-Meteo</a>,
-      under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</li>
-    <li>Trails: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, under the
-      Open Database License, fetched through the Overpass API.</li>
-  </ul>
-  <p>Trail length, difficulty, shade and whether a trail loops are worked out from the map, so they can be
-    wrong. Check local trail conditions and closures, carry what you need, and tell someone where you're going.</p>
+    <section class="doc-section">
+      <h2>Where the data comes from</h2>
+      <div class="tiles">
+        <div class="tile">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M7 18h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.2A3.4 3.4 0 0 0 7 18z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+          <h3>Weather and places</h3>
+          <p>Weather, air quality, place search and elevation come from <a href="https://open-meteo.com/">Open-Meteo</a>,
+            under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+        </div>
+        <div class="tile">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M3 19l5.5-9 3.5 5 2.5-3.5L21 19z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="16.5" cy="6.5" r="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
+          <h3>Trails</h3>
+          <p>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, under the Open
+            Database License, fetched through the Overpass API.</p>
+        </div>
+      </div>
+      <div class="callout">
+        <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 3.5L2.8 19.5h18.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1" fill="currentColor"/></svg></span>
+        <p>Trail length, difficulty, shade and whether a trail loops are worked out from the map, so they can be
+          wrong. Check local trail conditions and closures, carry what you need, and tell someone where you're going.</p>
+      </div>
+    </section>
 
-  <h2>Your data</h2>
-  <p>There's nothing to sign up for. Your runs, hikes, calendar busy times and choices stay in your browser. See
-    <a href="/privacy">Privacy</a>.</p>
-
-  <h2>Source code</h2>
-  <p>TrailScout is open source under the MIT license:
-    <a href="https://github.com/abankar1/TrailScout">github.com/abankar1/TrailScout</a>.</p>
-</article>
+    <section class="doc-section">
+      <div class="tiles">
+        <div class="tile">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
+          <h3>Your data</h3>
+          <p>There's nothing to sign up for. Your runs, hikes, calendar busy times and choices stay in your browser.
+            See <a href="/privacy">Privacy</a>.</p>
+        </div>
+        <div class="tile">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <h3>Source code</h3>
+          <p>The code is public to read at <a href="https://github.com/abankar1/TrailScout">github.com/abankar1/TrailScout</a>.
+            All rights are reserved: it isn't licensed for copying, changing or hosting.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
 <footer>
   <a href="/">Plan a run or hike</a><a href="/privacy">Privacy</a><a href="https://github.com/abankar1/TrailScout">Source code</a>
+  <span>Weather by <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Trails © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL).</span>
 </footer>
 </body>
 </html>
