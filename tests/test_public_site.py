@@ -296,6 +296,12 @@ def test_public_site_headers_redirect_and_size_cap(client):
     assert big.status_code == 413
 
 
+
+def test_the_public_site_never_links_to_the_code_host(client):
+    # Visitors are sent nowhere near the repository: no page, script or stylesheet names it.
+    for path in ("/", "/about", "/privacy", "/static/app.js", "/static/picker.js", "/static/app.css", "/robots.txt"):
+        assert "github" not in client.get(path).text.lower(), path
+
 def test_the_day_and_times_use_the_sites_own_pickers(client):
     # The browser's date and time inputs are swapped for picker.js, served by the site itself as the
     # Content-Security-Policy requires, which keeps each value in a hidden input under the field's usual id.
