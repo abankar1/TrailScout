@@ -4,10 +4,15 @@ title: Project Log
 description: Chronological history of TrailScout, newest first.
 tags: [log, history]
 status: active
-timestamp: "2026-12-12T00:00:00Z"
+timestamp: "2026-12-15T00:00:00Z"
 ---
 
 # Project Log
+
+## 2026-12-15
+
+- **No links to the code host.** The site's footer, the About page and the Privacy page no longer link to the repository, and the Questions section is gone. A test keeps any such link off the public pages.
+- **About and Privacy match the home page.** Both pages open on the home page's green mountain hero and set their text on rounded cards, in light and dark and on a phone. The About page now says the code is public to read with all rights reserved, no longer MIT.
 
 ## 2026-12-12
 

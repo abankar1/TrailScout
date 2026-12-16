@@ -8,52 +8,109 @@
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
-<header><a class="brand" href="/">TrailScout</a><span class="tagline">Plan a morning trail run or hike</span></header>
-<article class="page">
-  <h1>Privacy</h1>
-  <p>TrailScout has no accounts, cookies, analytics or ads.</p>
+<body class="home doc">
+<header class="top">
+  <a class="brand" href="/">TrailScout</a>
+  <nav><a href="/about">About</a><a href="/privacy" aria-current="page">Privacy</a></nav>
+</header>
+<main>
+  <section class="hero">
+    <div class="hero-inner">
+      <p class="eyebrow">Privacy</p>
+      <h1 class="hero-title">Your outings stay with you</h1>
+      <p class="hero-sub">TrailScout has no accounts, cookies, analytics or ads. Here is what stays in your browser,
+        what the server sees and which other services TrailScout uses.</p>
+    </div>
+  </section>
 
-  <h2>What stays in your browser</h2>
-  <p>The runs and hikes you log, the busy times from a calendar you import, your last choices and the agent mode
-    setting are kept in your browser's local storage on this device. So are the plans agent mode made in the
-    last 3 hours, so the same search again shows at once. TrailScout's server doesn't keep any of them.
-    Remove them with the buttons on the page, or by clearing this site's data in your browser.</p>
+  <div class="doc-body">
+    <ul class="tiles promises">
+      <li class="tile">
+        <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+        <strong>No accounts</strong><span>Nothing to sign up for or log in to.</span>
+      </li>
+      <li class="tile">
+        <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 6l12 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+        <strong>No cookies, analytics or ads</strong><span>Nothing follows you around.</span>
+      </li>
+      <li class="tile">
+        <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="4.5" width="18" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 9h18" stroke="currentColor" stroke-width="1.8"/><circle cx="6" cy="6.8" r=".9" fill="currentColor"/><circle cx="8.8" cy="6.8" r=".9" fill="currentColor"/></svg></span>
+        <strong>Kept in your browser</strong><span>Your runs, hikes, calendar and choices.</span>
+      </li>
+    </ul>
 
-  <h2>What the server receives</h2>
-  <p>When you plan, the page sends the place, day, times and choices you entered, the runs and hikes you
-    logged in the last 60 days, and your calendar's busy times for that day. The server uses them to make that one
-    plan. The finished plan is held in memory for up to 15 minutes so the page can fetch it, then deleted.</p>
-  <p>When you log a run or hike, the page sends that entry, notes included, so the server can check it and
-    estimate the distance. The server sends it back for your browser to keep and keeps none of it.</p>
-  <p>When you import a calendar, your browser first removes event names, places, notes, guests and links,
-    so only times and repeat rules are sent. The server works out your busy mornings for the next two
-    weeks, sends them back to your browser and keeps nothing.</p>
-  <p>The server's log records the kind of request, the page, the result code and how long it took. It
-    doesn't record your IP address or what you typed. If a plan fails, it also records the kind of error and
-    where in the code it happened. To limit how often one connection can plan, the
-    server holds your IP address in memory (never on disk) until your allowance refills, at most half an hour.</p>
+    <section class="doc-section">
+      <h2>What stays in your browser</h2>
+      <div class="tile">
+        <p>The runs and hikes you log, the busy times from a calendar you import, your last choices and the agent mode
+          setting are kept in your browser's local storage on this device. So are the plans agent mode made in the
+          last 3 hours, so the same search again shows at once. TrailScout's server doesn't keep any of them.
+          Remove them with the buttons on the page, or by clearing this site's data in your browser.</p>
+      </div>
+    </section>
 
-  <h2>Other services</h2>
-  <ul>
-    <li>Open-Meteo receives the text you type in the Where field (to suggest places), the location
-      rounded to about 1 km and the day (for the forecast), and points along nearby trails (for their
-      climb).</li>
-    <li>The OpenStreetMap Overpass API receives an area around the rounded location, to find trails.</li>
-    <li>In agent mode, the facts for that plan (place name, whether it's a run or a hike, your window and
-      that morning's busy times, any effort, minutes or length you chose, the forecast, your recent runs and
-      hikes as totals plus the last five without notes, and the candidate trails) go to the API of the hosted
-      AI model the agents run on, which answers with the decisions.</li>
-    <li>The site runs on a server rented from Oracle Cloud, whose network sees your IP address as it
-      passes on each request. The web server in front of the app keeps no access log. Let's Encrypt
-      issues the site's HTTPS certificate, and Cloudflare answers the DNS lookups for trailscout.fyi.</li>
-  </ul>
+    <section class="doc-section">
+      <h2>What the server receives</h2>
+      <div class="tiles pairs">
+        <div class="tile">
+          <h3>When you plan</h3>
+          <p>The page sends the place, day, times and choices you entered, the runs and hikes you logged in the last
+            60 days, and your calendar's busy times for that day. The server uses them to make that one plan. The
+            finished plan is held in memory for up to 15 minutes so the page can fetch it, then deleted.</p>
+        </div>
+        <div class="tile">
+          <h3>When you log a run or hike</h3>
+          <p>The page sends that entry, notes included, so the server can check it and estimate the distance. The
+            server sends it back for your browser to keep and keeps none of it.</p>
+        </div>
+        <div class="tile">
+          <h3>When you import a calendar</h3>
+          <p>Your browser first removes event names, places, notes, guests and links, so only times and repeat rules
+            are sent. The server works out your busy mornings for the next two weeks, sends them back to your
+            browser and keeps nothing.</p>
+        </div>
+        <div class="tile">
+          <h3>The server's log</h3>
+          <p>It records the kind of request, the page, the result code and how long it took. It doesn't record your
+            IP address or what you typed. If a plan fails, it also records the kind of error and where in the code
+            it happened. To limit how often one connection can plan, the server holds your IP address in memory
+            (never on disk) until your allowance refills, at most half an hour.</p>
+        </div>
+      </div>
+    </section>
 
-  <h2>Questions</h2>
-  <p>Open an issue on <a href="https://github.com/abankar1/TrailScout/issues">GitHub</a>.</p>
-</article>
+    <section class="doc-section">
+      <h2>Other services</h2>
+      <div class="tiles pairs">
+        <div class="tile">
+          <h3>Open-Meteo</h3>
+          <p>Receives the text you type in the Where field (to suggest places), the location rounded to about 1 km
+            and the day (for the forecast), and points along nearby trails (for their climb).</p>
+        </div>
+        <div class="tile">
+          <h3>OpenStreetMap Overpass API</h3>
+          <p>Receives an area around the rounded location, to find trails.</p>
+        </div>
+        <div class="tile">
+          <h3>The hosted AI model, in agent mode</h3>
+          <p>The facts for that plan go to the API of the hosted AI model the agents run on, which answers with the
+            decisions: the place name, whether it's a run or a hike, your window and that morning's busy times, any
+            effort, minutes or length you chose, the forecast, your recent runs and hikes as totals plus the last
+            five without notes, and the candidate trails.</p>
+        </div>
+        <div class="tile">
+          <h3>Hosting</h3>
+          <p>The site runs on a server rented from Oracle Cloud, whose network sees your IP address as it passes on
+            each request. The web server in front of the app keeps no access log. Let's Encrypt issues the site's
+            HTTPS certificate, and Cloudflare answers the DNS lookups for trailscout.fyi.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
 <footer>
-  <a href="/">Plan a run or hike</a><a href="/about">About</a><a href="https://github.com/abankar1/TrailScout">Source code</a>
+  <a href="/">Plan a run or hike</a><a href="/about">About</a>
+  <span>Weather by <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Trails © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL).</span>
 </footer>
 </body>
 </html>

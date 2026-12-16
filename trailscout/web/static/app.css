@@ -195,11 +195,6 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 footer { max-width: 1280px; padding: 8px 28px 28px; color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
 @media (max-width: 900px) { footer { padding: 8px 16px 24px; } }
 footer a { color: var(--muted); }
-.page { max-width: 720px; padding: 24px 28px 8px; }
-.page h1 { font-size: 24px; margin: 0 0 12px; }
-.page h2 { font-size: 17px; margin: 22px 0 6px; }
-.page p, .page li { color: var(--ink); }
-@media (max-width: 900px) { .page { padding: 16px; } }
 
 /* ---------- The home page: a hero with the search bar, results below ---------- */
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
@@ -308,6 +303,46 @@ footer a { color: var(--muted); }
 .log-section .grid .wide { grid-column: span 3; }
 .log-section .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .home footer { max-width: 960px; margin: 0 auto; padding: 8px 24px 32px; }
+
+/* About and privacy: the home page's hero, shorter, with the text on cards that rise over its foot */
+.doc .hero { min-height: 0; padding: 120px 24px 104px; }
+.doc .hero-title { font-size: clamp(38px, 6vw, 68px); }
+.doc .hero-sub { margin-bottom: 0; }
+.doc header.top nav a[aria-current="page"] { color: #fff; font-weight: 600; }
+.doc-body { max-width: 980px; margin: -56px auto 0; padding: 0 24px 24px; position: relative; z-index: 2; }
+.doc-section { margin-top: 44px; }
+.doc-section > h2 { margin: 0 0 14px; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.tiles.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* four cards: two rows of two, none left alone */
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .06); }
+.tile h2 { margin: 0 0 8px; font-size: 19px; font-weight: 700; }
+.tile h3 { margin: 0 0 6px; font-size: 16px; font-weight: 650; }
+.tile p { margin: 0 0 10px; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+.tile p:last-child { margin-bottom: 0; }
+.tile .icon, .callout .icon { display: grid; place-items: center; width: 38px; height: 38px; margin-bottom: 14px; border-radius: 12px;
+  background: var(--accent-bg); color: var(--accent); }
+.roles { margin: 4px 0 14px; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.roles li { display: grid; grid-template-columns: 150px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.roles b { font-weight: 650; }
+.roles span { color: var(--muted); }
+.promises .tile strong { display: block; margin-bottom: 2px; font-size: 16px; }
+.promises .tile span:not(.icon) { color: var(--muted); font-size: 14px; }
+.callout { display: flex; gap: 16px; align-items: flex-start; margin-top: 16px; padding: 18px 22px; border-radius: 16px;
+  background: var(--warn-bg); border: 1px solid color-mix(in srgb, var(--warn) 25%, transparent); }
+.callout .icon { flex: none; margin: 0; background: transparent; color: var(--warn); width: 24px; height: 24px; }
+.callout p { margin: 0; font-size: 14.5px; line-height: 1.6; }
+@media (max-width: 860px) {
+  .doc .hero { padding: 92px 16px 84px; }
+  .doc-body { padding: 0 14px 16px; margin-top: -44px; }
+  .doc-section { margin-top: 32px; }
+  .tile { padding: 18px 18px; }
+  .roles li { grid-template-columns: 1fr; gap: 0; }
+  .tiles.pairs { grid-template-columns: 1fr; }
+  .promises { gap: 10px; }
+  .promises .tile { display: grid; grid-template-columns: 38px 1fr; column-gap: 14px; align-items: center; padding: 14px 16px; }
+  .promises .tile .icon { grid-row: span 2; margin: 0; }
+}
 
 @media (max-width: 860px) {
   .home header.top { padding: 14px 16px; }
